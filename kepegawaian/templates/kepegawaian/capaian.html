@@ -1,0 +1,39 @@
+{% extends 'kepegawaian/base.html' %}
+{% block judul %}Capaian - Pratama Laundry{% endblock %}
+{% block isi %}
+<div class="baris">
+  <h1>Capaian Kerja</h1>
+  <form method="post" action="{% url 'logout' %}">{% csrf_token %}
+    <button type="submit">Keluar ({{ request.user.username }})</button>
+  </form>
+</div>
+
+<div class="kartu">
+  <form method="post">
+    {% csrf_token %}
+    <label>Karyawan</label>
+    <select name="karyawan" style="padding:8px; margin:4px 0 10px; width:100%">
+      {% for k in karyawan_list %}<option value="{{ k.pk }}">{{ k.nama }} ({{ k.nip }})</option>{% endfor %}
+    </select>
+    <label>Tanggal</label>
+    <input type="date" name="tanggal" required>
+    <label>Volume</label>
+    <input type="number" step="0.01" min="0.01" name="volume" required>
+    <label>Satuan</label>
+    <select name="satuan" style="padding:8px; margin:4px 0 10px; width:100%">
+      {% for nilai, nama in satuan_pilihan %}<option value="{{ nilai }}">{{ nama }}</option>{% endfor %}
+    </select>
+    <button class="utama" type="submit">Simpan</button>
+  </form>
+</div>
+
+<h2>Capaian Terbaru</h2>
+<table>
+  <tr><th>Tanggal</th><th>Karyawan</th><th>Volume</th></tr>
+  {% for c in daftar %}
+    <tr><td>{{ c.tanggal|date:"d/m/Y" }}</td><td>{{ c.karyawan.nama }}</td><td>{{ c.volume }} {{ c.satuan }}</td></tr>
+  {% empty %}
+    <tr><td colspan="3">Belum ada capaian.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

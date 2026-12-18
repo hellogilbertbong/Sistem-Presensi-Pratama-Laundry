@@ -1,0 +1,50 @@
+{% extends 'kepegawaian/base.html' %}
+{% block judul %}Pengajuan - Pratama Laundry{% endblock %}
+{% block isi %}
+<div class="baris">
+  <h1>Pengajuan</h1>
+  <form method="post" action="{% url 'logout' %}">{% csrf_token %}
+    <button type="submit">Keluar ({{ request.user.username }})</button>
+  </form>
+</div>
+
+<div class="kartu">
+  <b>Ajukan Izin, Sakit, atau Cuti</b>
+  <p>Sisa kuota cuti tahun ini: <b>{{ sisa_cuti }}</b> hari</p>
+  <form method="post">
+    {% csrf_token %}
+    <label>Jenis</label>
+    <select name="jenis" style="padding:8px; margin:4px 0 10px; width:100%">
+      {% for nilai, nama in jenis_pilihan %}<option value="{{ nilai }}">{{ nama }}</option>{% endfor %}
+    </select>
+    <label>Tanggal mulai</label>
+    <input type="date" name="tanggal_mulai" required>
+    <label>Tanggal selesai (kosongkan bila satu hari)</label>
+    <input type="date" name="tanggal_selesai">
+    <label>Alasan</label>
+    <input type="text" name="alasan" required>
+    <button class="utama" type="submit">Kirim</button>
+  </form>
+</div>
+
+<h2>Pengajuan Saya</h2>
+<table>
+  <tr><th>Jenis</th><th>Tanggal</th><th>Alasan</th><th>Status</th><th>Catatan</th><th></th></tr>
+  {% for p in daftar %}
+    <tr>
+      <td>{{ p.get_jenis_display }}</td>
+      <td>{{ p.tanggal_mulai|date:"d/m/Y" }}{% if p.jumlah_hari > 1 %} - {{ p.tanggal_selesai|date:"d/m/Y" }}{% endif %}</td>
+      <td>{{ p.alasan }}</td>
+      <td>{{ p.get_status_display }}</td>
+      <td>{{ p.catatan_verifikasi|default:"-" }}</td>
+      <td>
+        {% if p.status == 'diajukan' %}
+          <form method="post" action="{% url 'batalkan_pengajuan' p.pk %}">{% csrf_token %}<button type="submit">Batalkan</button></form>
+        {% endif %}
+      </td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="6">Belum ada pengajuan.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

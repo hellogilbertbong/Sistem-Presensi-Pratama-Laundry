@@ -1,0 +1,15 @@
+{% extends 'kepegawaian/base.html' %}
+{% block judul %}Masuk - Pratama Laundry{% endblock %}
+{% block isi %}
+<h1>Pratama Laundry</h1>
+<div class="kartu">
+  <form method="post">
+    {% csrf_token %}
+    <label>Username</label>
+    <input type="text" name="username" autofocus required>
+    <label>Password</label>
+    <input type="password" name="password" required>
+    <button class="utama" type="submit">Masuk</button>
+  </form>
+</div>
+{% endblock %}

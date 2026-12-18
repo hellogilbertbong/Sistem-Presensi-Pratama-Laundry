@@ -1,0 +1,26 @@
+{% extends 'kepegawaian/base.html' %}
+{% block judul %}Slip Gaji - Pratama Laundry{% endblock %}
+{% block isi %}
+<div class="baris">
+  <h1>Slip Gaji</h1>
+  <form method="post" action="{% url 'logout' %}">{% csrf_token %}
+    <button type="submit">Keluar ({{ request.user.username }})</button>
+  </form>
+</div>
+
+{% for s in daftar %}
+  <div class="kartu">
+    <b>Periode {{ s.payroll.bulan }}/{{ s.payroll.tahun }}</b>
+    <table>
+      <tr><th>Komponen</th><th>Nilai</th></tr>
+      <tr><td>Gaji dasar</td><td>Rp{{ s.gaji_dasar|floatformat:"0g" }}</td></tr>
+      <tr><td>Komisi ({{ s.total_volume }} x Rp{{ s.tarif_komisi|floatformat:"0g" }})</td><td>Rp{{ s.total_komisi|floatformat:"0g" }}</td></tr>
+      <tr><td>Upah lembur ({{ s.jam_lembur }} jam x Rp{{ s.tarif_lembur|floatformat:"0g" }})</td><td>Rp{{ s.upah_lembur|floatformat:"0g" }}</td></tr>
+      <tr><td>Potongan terlambat ({{ s.jumlah_terlambat }}x)</td><td>-Rp{{ s.potongan_terlambat|floatformat:"0g" }}</td></tr>
+      <tr><td><b>Gaji bersih</b></td><td><b>Rp{{ s.gaji_bersih|floatformat:"0g" }}</b></td></tr>
+    </table>
+  </div>
+{% empty %}
+  <p>Slip belum diterbitkan. Slip tampil setelah payroll berstatus Final.</p>
+{% endfor %}
+{% endblock %}

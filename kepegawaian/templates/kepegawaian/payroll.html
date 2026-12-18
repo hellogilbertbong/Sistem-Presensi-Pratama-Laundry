@@ -1,0 +1,91 @@
+{% extends 'kepegawaian/base.html' %}
+{% block judul %}Payroll - Pratama Laundry{% endblock %}
+{% block isi %}
+<div class="baris">
+  <h1>Payroll {{ bulan }}/{{ tahun }}</h1>
+  <form method="post" action="{% url 'logout' %}">{% csrf_token %}
+    <button type="submit">Keluar ({{ request.user.username }})</button>
+  </form>
+</div>
+
+<form method="get" class="baris" style="justify-content:flex-start">
+  <input type="number" name="bulan" min="1" max="12" value="{{ bulan }}" style="width:90px">
+  <input type="number" name="tahun" value="{{ tahun }}" style="width:110px">
+  <button type="submit">Lihat periode</button>
+</form>
+
+{% if pemeriksaan %}
+<div class="kartu">
+  <b>Pemeriksaan kelengkapan data</b>
+  <ul>
+    <li>Presensi Belum Lengkap: <b>{{ pemeriksaan.belum_lengkap }}</b></li>
+    <li>Pengajuan belum diverifikasi: <b>{{ pemeriksaan.pengajuan }}</b></li>
+    <li>Hari kerja tanpa capaian (karyawan berkomisi): <b>{{ pemeriksaan.tanpa_capaian }}</b></li>
+  </ul>
+  <form method="post" action="{% url 'payroll_aksi' %}" class="baris" style="justify-content:flex-start">
+    {% csrf_token %}
+    <input type="hidden" name="bulan" value="{{ bulan }}">
+    <input type="hidden" name="tahun" value="{{ tahun }}">
+    {% if not payroll or payroll.status == 'draft' %}
+      <button class="utama" type="submit" name="aksi" value="hitung">Hitung Payroll</button>
+    {% endif %}
+    {% if payroll and payroll.status == 'draft' and slip %}
+      <button type="submit" name="aksi" value="ajukan">Ajukan ke Owner</button>
+    {% endif %}
+  </form>
+</div>
+{% endif %}
+
+{% if payroll %}
+  <p>Status: <b>{{ payroll.get_status_display }}</b> &middot; Total beban gaji: <b>Rp{{ payroll.total_beban_gaji|floatformat:"0g" }}</b></p>
+  {% if payroll.catatan_pengembalian and payroll.status == 'draft' %}
+    <p>Catatan Owner: {{ payroll.catatan_pengembalian }}</p>
+  {% endif %}
+
+  <div class="tw" style="overflow-x:auto">
+  <table>
+    <tr><th>Karyawan</th><th>Jam kerja</th><th>Gaji dasar</th><th>Komisi</th><th>Lembur</th><th>Potongan</th><th>Gaji bersih</th></tr>
+    {% for s in slip %}
+      <tr>
+        <td>{{ s.karyawan.nama }}</td>
+        <td>{{ s.jam_kerja }}</td>
+        <td>Rp{{ s.gaji_dasar|floatformat:"0g" }}</td>
+        <td>Rp{{ s.total_komisi|floatformat:"0g" }} ({{ s.total_volume }})</td>
+        <td>Rp{{ s.upah_lembur|floatformat:"0g" }} ({{ s.jam_lembur }} jam)</td>
+        <td>-Rp{{ s.potongan_terlambat|floatformat:"0g" }} ({{ s.jumlah_terlambat }}x)</td>
+        <td><b>Rp{{ s.gaji_bersih|floatformat:"0g" }}</b></td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="7">Belum ada slip.</td></tr>
+    {% endfor %}
+  </table>
+  </div>
+
+  {% if user.peran == 'owner' and payroll.status == 'menunggu_verifikasi' %}
+  <div class="kartu">
+    <form method="post" action="{% url 'payroll_aksi' %}">
+      {% csrf_token %}
+      <input type="hidden" name="bulan" value="{{ bulan }}">
+      <input type="hidden" name="tahun" value="{{ tahun }}">
+      <input type="text" name="catatan" placeholder="Catatan (wajib bila dikembalikan)">
+      <button class="utama" type="submit" name="aksi" value="setujui">Setujui (Final)</button>
+      <button type="submit" name="aksi" value="kembalikan">Kembalikan</button>
+    </form>
+  </div>
+  {% endif %}
+
+  {% if user.peran == 'owner' and payroll.status == 'final' %}
+  <div class="kartu">
+    <form method="post" action="{% url 'payroll_aksi' %}">
+      {% csrf_token %}
+      <input type="hidden" name="bulan" value="{{ bulan }}">
+      <input type="hidden" name="tahun" value="{{ tahun }}">
+      <input type="text" name="catatan" placeholder="Alasan membuka kembali (wajib)">
+      <button type="submit" name="aksi" value="buka_kembali">Buka Kembali (kembali ke Draft)</button>
+    </form>
+  </div>
+  {% endif %}
+{% else %}
+  <p>Payroll periode ini belum dihitung.</p>
+{% endif %}
+{% endblock %}

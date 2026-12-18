@@ -1,0 +1,54 @@
+{% extends 'kepegawaian/base.html' %}
+{% block judul %}Presensi - Pratama Laundry{% endblock %}
+{% block isi %}
+<div class="baris">
+  <h1>Presensi</h1>
+  <form method="post" action="{% url 'logout' %}">
+    {% csrf_token %}
+    <button type="submit">Keluar ({{ request.user.username }})</button>
+  </form>
+</div>
+
+{% if tanpa_karyawan %}
+  <div class="kartu">Akun ini belum dihubungkan ke data Karyawan. Hubungi Manajer.</div>
+{% else %}
+  <div class="kartu">
+    <b>{{ karyawan.nama }}</b> ({{ karyawan.nip }})<br>
+    Tanggal: {{ hari_ini|date:"d F Y" }}<br>
+    {% if jadwal %}
+      Shift: {{ jadwal.shift }}
+    {% else %}
+      <span style="color:#9b1c1c">Tidak ada jadwal terbit hari ini.</span>
+    {% endif %}
+    <p>
+      Status:
+      {% if presensi and presensi.jam_masuk %}
+        <b>{{ presensi.get_status_kehadiran_display }}</b>,
+        masuk {{ presensi.jam_masuk|time:"H:i" }}{% if presensi.jam_pulang %}, pulang {{ presensi.jam_pulang|time:"H:i" }}{% else %}, belum pulang{% endif %}
+      {% else %}
+        belum presensi
+      {% endif %}
+    </p>
+    <div class="baris" style="justify-content:flex-start">
+      <form method="post" action="{% url 'catat_masuk' %}">{% csrf_token %}<button class="utama" type="submit">Presensi Masuk</button></form>
+      <form method="post" action="{% url 'catat_pulang' %}">{% csrf_token %}<button type="submit">Presensi Pulang</button></form>
+    </div>
+  </div>
+
+  <h2>Riwayat</h2>
+  <table>
+    <tr><th>Tanggal</th><th>Masuk</th><th>Pulang</th><th>Status</th><th>Telat (menit)</th></tr>
+    {% for r in riwayat %}
+      <tr>
+        <td>{{ r.tanggal|date:"d/m/Y" }}</td>
+        <td>{{ r.jam_masuk|time:"H:i"|default:"-" }}</td>
+        <td>{{ r.jam_pulang|time:"H:i"|default:"-" }}</td>
+        <td>{{ r.get_status_kehadiran_display|default:"-" }}</td>
+        <td>{{ r.menit_terlambat }}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="5">Belum ada data.</td></tr>
+    {% endfor %}
+  </table>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,42 @@
+{% extends 'kepegawaian/base.html' %}
+{% block judul %}Lembur - Pratama Laundry{% endblock %}
+{% block isi %}
+<div class="baris">
+  <h1>Lembur</h1>
+  <form method="post" action="{% url 'logout' %}">{% csrf_token %}
+    <button type="submit">Keluar ({{ request.user.username }})</button>
+  </form>
+</div>
+
+<div class="kartu">
+  <b>Ajukan Lembur</b>
+  <form method="post">
+    {% csrf_token %}
+    <label>Tanggal</label>
+    <input type="date" name="tanggal" required>
+    <label>Jam mulai</label>
+    <input type="time" name="jam_mulai" required>
+    <label>Jam selesai</label>
+    <input type="time" name="jam_selesai" required>
+    <label>Alasan</label>
+    <input type="text" name="alasan" required>
+    <button class="utama" type="submit">Kirim</button>
+  </form>
+</div>
+
+<h2>Lembur Saya</h2>
+<table>
+  <tr><th>Tanggal</th><th>Jam</th><th>Durasi</th><th>Status</th><th>Catatan</th></tr>
+  {% for l in daftar %}
+    <tr>
+      <td>{{ l.tanggal|date:"d/m/Y" }}</td>
+      <td>{{ l.jam_mulai|time:"H:i" }} - {{ l.jam_selesai|time:"H:i" }}</td>
+      <td>{{ l.durasi_jam }} jam</td>
+      <td>{{ l.get_status_display }}</td>
+      <td>{{ l.catatan_verifikasi|default:"-" }}</td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="5">Belum ada pengajuan lembur.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}
