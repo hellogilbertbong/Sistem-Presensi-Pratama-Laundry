@@ -19,4 +19,5 @@ urlpatterns = [
     path('payroll/aksi/', views.payroll_aksi, name='payroll_aksi'),
     path('slip/', views.slip_view, name='slip'),
     path('audit/', views.audit_view, name='audit'),
+    path('dashboard/', views.dashboard_view, name='dashboard'),
 ]

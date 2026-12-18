@@ -55,10 +55,10 @@ def logout_view(request):
 @login_required
 def presensi_view(request):
     if request.user.peran == Peran.MANAJER:
-        return redirect('verifikasi')
-
+        return redirect('dashboard')
+    
     if request.user.peran == Peran.OWNER:
-        return redirect('payroll')
+        return redirect('dashboard')
     
     karyawan = getattr(request.user, 'karyawan', None)
     if karyawan is None:
@@ -402,4 +402,31 @@ def audit_view(request):
         'halaman': Paginator(qs, 25).get_page(request.GET.get('hal')),
         'aksi': aksi, 'dari': dari, 'sampai': sampai,
         'filter_url': parameter.urlencode(),
+    })
+
+@peran_wajib(Peran.MANAJER, Peran.OWNER)
+def dashboard_view(request):
+    hari_ini = timezone.localdate()
+    presensi_map = {p.karyawan_id: p for p in Presensi.objects.filter(tanggal=hari_ini)}
+    jadwal_map = {j.karyawan_id: j for j in JadwalShift.objects
+                  .filter(tanggal=hari_ini, status_jadwal='terbit').select_related('shift')}
+    ringkasan = {'hadir': 0, 'terlambat': 0, 'berizin': 0, 'belum': 0}
+    baris = []
+    for k in Karyawan.objects.filter(status_aktif=True).order_by('nip'):
+        p, j = presensi_map.get(k.pk), jadwal_map.get(k.pk)
+        if p and p.status_kehadiran in ('hadir', 'terlambat'):
+            ringkasan[p.status_kehadiran] += 1
+        elif p and p.status_kehadiran in ('izin', 'sakit', 'cuti'):
+            ringkasan['berizin'] += 1
+        elif j:
+            ringkasan['belum'] += 1
+        baris.append({'karyawan': k, 'jadwal': j, 'presensi': p})
+    return render(request, 'kepegawaian/dashboard.html', {
+        'hari_ini': hari_ini,
+        'baris': baris,
+        'ringkasan': ringkasan,
+        'jumlah_karyawan': len(baris),
+        'menunggu': (PengajuanIzin.objects.filter(status='diajukan').count()
+                     + Lembur.objects.filter(status='diajukan').count()),
+        'payroll': Payroll.objects.filter(bulan=hari_ini.month, tahun=hari_ini.year).first(),
     })

@@ -1,15 +1,26 @@
 {% extends 'kepegawaian/base.html' %}
 {% block judul %}Masuk - Pratama Laundry{% endblock %}
 {% block isi %}
-<h1>Pratama Laundry</h1>
-<div class="kartu">
-  <form method="post">
-    {% csrf_token %}
-    <label>Username</label>
-    <input type="text" name="username" autofocus required>
-    <label>Password</label>
-    <input type="password" name="password" required>
-    <button class="utama" type="submit">Masuk</button>
-  </form>
+<style>
+  .login { max-width: 380px; margin: 8vh auto 0; }
+  .login .logo { text-align: center; font-size: 44px; line-height: 1; }
+  .login h1 { text-align: center; margin: 8px 0 2px; }
+  .login .sub { text-align: center; color: var(--redup); margin: 0 0 14px; }
+  .login button { width: 100%; padding: 11px; margin-top: 6px; }
+</style>
+<div class="login">
+  <div class="logo">&#129530;</div>
+  <h1>Pratama Laundry</h1>
+  <p class="sub">Sistem Kepegawaian dan Presensi</p>
+  <div class="kartu">
+    <form method="post">
+      {% csrf_token %}
+      <label for="username">Username</label>
+      <input id="username" type="text" name="username" autofocus required autocomplete="username">
+      <label for="password">Password</label>
+      <input id="password" type="password" name="password" required autocomplete="current-password">
+      <button class="utama" type="submit">Masuk</button>
+    </form>
+  </div>
 </div>
 {% endblock %}

@@ -1,0 +1,71 @@
+{% extends 'kepegawaian/base.html' %}
+{% block judul %}Dashboard - Pratama Laundry{% endblock %}
+{% block isi %}
+<style>
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 12px 0; }
+  .stat { background: var(--kartu); border: 1px solid var(--garis); border-radius: 12px; padding: 12px 14px; }
+  .stat small { color: var(--redup); display: block; }
+  .stat b { font-size: 28px; line-height: 1.2; }
+  .stat.ok b { color: var(--ok); }
+  .stat.err b { color: var(--err); }
+  .stat.aksen b { color: var(--aksen); }
+  .badge { display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 13px;
+           font-weight: 600; border: 1px solid var(--garis); }
+  .badge.hadir { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
+  .badge.terlambat, .badge.belum_lengkap { background: var(--err-bg); color: var(--err); border-color: transparent; }
+  .badge.izin, .badge.sakit, .badge.cuti { background: rgba(31,95,191,.12); color: var(--aksen); border-color: transparent; }
+</style>
+
+<div class="baris">
+  <div>
+    <h1>Dashboard</h1>
+    <span style="color:var(--redup)">{{ hari_ini|date:"l, d F Y" }} &middot; {{ jumlah_karyawan }} karyawan aktif</span>
+  </div>
+  <form method="post" action="{% url 'logout' %}">{% csrf_token %}
+    <button type="submit">Keluar ({{ request.user.username }})</button>
+  </form>
+</div>
+
+<div class="grid">
+  <div class="stat ok"><small>Hadir</small><b>{{ ringkasan.hadir }}</b></div>
+  <div class="stat err"><small>Terlambat</small><b>{{ ringkasan.terlambat }}</b></div>
+  <div class="stat aksen"><small>Izin / Sakit / Cuti</small><b>{{ ringkasan.berizin }}</b></div>
+  <div class="stat"><small>Belum presensi</small><b>{{ ringkasan.belum }}</b></div>
+</div>
+
+<div class="grid">
+  <div class="stat">
+    <small>Pengajuan menunggu verifikasi</small><b>{{ menunggu }}</b>
+    {% if user.peran == 'manajer' and menunggu %}<div><a href="{% url 'verifikasi' %}">Buka verifikasi</a></div>{% endif %}
+  </div>
+  <div class="stat">
+    <small>Payroll bulan ini</small>
+    <b style="font-size:18px">{% if payroll %}{{ payroll.get_status_display }}{% else %}Belum dihitung{% endif %}</b>
+    <div><a href="{% url 'payroll' %}">Buka payroll</a></div>
+  </div>
+</div>
+
+<h2>Kehadiran Hari Ini</h2>
+<table>
+  <tr><th>Karyawan</th><th>Shift</th><th>Masuk</th><th>Pulang</th><th>Status</th></tr>
+  {% for b in baris %}
+    <tr>
+      <td>{{ b.karyawan.nama }}</td>
+      <td>{% if b.jadwal %}{{ b.jadwal.shift.nama_shift }}{% else %}-{% endif %}</td>
+      <td>{{ b.presensi.jam_masuk|time:"H:i"|default:"-" }}</td>
+      <td>{{ b.presensi.jam_pulang|time:"H:i"|default:"-" }}</td>
+      <td>
+        {% if b.presensi and b.presensi.status_kehadiran %}
+          <span class="badge {{ b.presensi.status_kehadiran }}">{{ b.presensi.get_status_kehadiran_display }}</span>
+        {% elif b.jadwal %}
+          <span class="badge">Belum presensi</span>
+        {% else %}
+          <span style="color:var(--redup)">Tidak ada jadwal</span>
+        {% endif %}
+      </td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="5">Belum ada karyawan aktif.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

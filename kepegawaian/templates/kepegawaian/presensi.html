@@ -1,10 +1,26 @@
 {% extends 'kepegawaian/base.html' %}
 {% block judul %}Presensi - Pratama Laundry{% endblock %}
 {% block isi %}
+<style>
+  .jam { font-size: 44px; font-weight: 700; letter-spacing: .02em; line-height: 1.1; }
+  .tgl { color: var(--redup); margin-bottom: 4px; }
+  .badge { display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 13px;
+           font-weight: 600; border: 1px solid var(--garis); }
+  .badge.hadir { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
+  .badge.terlambat, .badge.belum_lengkap { background: var(--err-bg); color: var(--err); border-color: transparent; }
+  .badge.izin, .badge.sakit, .badge.cuti { background: rgba(31,95,191,.12); color: var(--aksen); border-color: transparent; }
+  .tombol { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  .tombol button { padding: 16px 10px; font-size: 17px; width: 100%; }
+  .tombol button:disabled { opacity: .45; cursor: not-allowed; }
+  .info { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0 0; }
+  .info div { flex: 1 1 120px; background: var(--bg); border-radius: 10px; padding: 8px 12px; }
+  .info small { display: block; color: var(--redup); font-size: 12px; }
+  .peringatan { color: var(--err); font-weight: 500; }
+</style>
+
 <div class="baris">
   <h1>Presensi</h1>
-  <form method="post" action="{% url 'logout' %}">
-    {% csrf_token %}
+  <form method="post" action="{% url 'logout' %}">{% csrf_token %}
     <button type="submit">Keluar ({{ request.user.username }})</button>
   </form>
 </div>
@@ -13,25 +29,47 @@
   <div class="kartu">Akun ini belum dihubungkan ke data Karyawan. Hubungi Manajer.</div>
 {% else %}
   <div class="kartu">
-    <b>{{ karyawan.nama }}</b> ({{ karyawan.nip }})<br>
-    Tanggal: {{ hari_ini|date:"d F Y" }}<br>
-    {% if jadwal %}
-      Shift: {{ jadwal.shift }}
-    {% else %}
-      <span style="color:#9b1c1c">Tidak ada jadwal terbit hari ini.</span>
-    {% endif %}
-    <p>
-      Status:
-      {% if presensi and presensi.jam_masuk %}
-        <b>{{ presensi.get_status_kehadiran_display }}</b>,
-        masuk {{ presensi.jam_masuk|time:"H:i" }}{% if presensi.jam_pulang %}, pulang {{ presensi.jam_pulang|time:"H:i" }}{% else %}, belum pulang{% endif %}
-      {% else %}
-        belum presensi
-      {% endif %}
-    </p>
-    <div class="baris" style="justify-content:flex-start">
-      <form method="post" action="{% url 'catat_masuk' %}">{% csrf_token %}<button class="utama" type="submit">Presensi Masuk</button></form>
-      <form method="post" action="{% url 'catat_pulang' %}">{% csrf_token %}<button type="submit">Presensi Pulang</button></form>
+    <div class="baris">
+      <div>
+        <b>{{ karyawan.nama }}</b> <span style="color:var(--redup)">({{ karyawan.nip }})</span><br>
+        <span class="tgl">{{ hari_ini|date:"l, d F Y" }}</span>
+      </div>
+      <div style="text-align:right">
+        <div class="jam" id="jam">--:--:--</div>
+        <small style="color:var(--redup)">Jam perangkat, pencatatan memakai jam server</small>
+      </div>
+    </div>
+
+    <div class="info">
+      <div>
+        <small>Shift hari ini</small>
+        {% if jadwal %}{{ jadwal.shift }}{% else %}<span class="peringatan">Tidak ada jadwal terbit</span>{% endif %}
+      </div>
+      <div>
+        <small>Status</small>
+        {% if presensi and presensi.status_kehadiran %}
+          <span class="badge {{ presensi.status_kehadiran }}">{{ presensi.get_status_kehadiran_display }}</span>
+        {% else %}
+          <span class="badge">Belum presensi</span>
+        {% endif %}
+      </div>
+      <div>
+        <small>Masuk / Pulang</small>
+        {% if presensi and presensi.jam_masuk %}{{ presensi.jam_masuk|time:"H:i" }}{% else %}-{% endif %}
+        /
+        {% if presensi and presensi.jam_pulang %}{{ presensi.jam_pulang|time:"H:i" }}{% else %}-{% endif %}
+      </div>
+    </div>
+
+    <div class="tombol">
+      <form method="post" action="{% url 'catat_masuk' %}">{% csrf_token %}
+        <button class="utama" type="submit"
+          {% if not jadwal or presensi.jam_masuk %}disabled{% endif %}>Presensi Masuk</button>
+      </form>
+      <form method="post" action="{% url 'catat_pulang' %}">{% csrf_token %}
+        <button type="submit"
+          {% if not presensi.jam_masuk or presensi.jam_pulang %}disabled{% endif %}>Presensi Pulang</button>
+      </form>
     </div>
   </div>
 
@@ -43,12 +81,20 @@
         <td>{{ r.tanggal|date:"d/m/Y" }}</td>
         <td>{{ r.jam_masuk|time:"H:i"|default:"-" }}</td>
         <td>{{ r.jam_pulang|time:"H:i"|default:"-" }}</td>
-        <td>{{ r.get_status_kehadiran_display|default:"-" }}</td>
+        <td>{% if r.status_kehadiran %}<span class="badge {{ r.status_kehadiran }}">{{ r.get_status_kehadiran_display }}</span>{% else %}-{% endif %}</td>
         <td>{{ r.menit_terlambat }}</td>
       </tr>
     {% empty %}
       <tr><td colspan="5">Belum ada data.</td></tr>
     {% endfor %}
   </table>
+
+  <script>
+    function tik() {
+      document.getElementById('jam').textContent =
+        new Date().toLocaleTimeString('id-ID', {hour12: false}).replace(/\./g, ':');
+    }
+    tik(); setInterval(tik, 1000);
+  </script>
 {% endif %}
 {% endblock %}

@@ -5,43 +5,100 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block judul %}Pratama Laundry{% endblock %}</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 0 auto; padding: 16px; color: #1a1a1a; }
-    .kartu { background: #f4f6f9; border: 1px solid #d6dbe3; border-radius: 10px; padding: 14px; margin: 12px 0; }
+    :root {
+      --bg: #f3f5f9; --kartu: #ffffff; --teks: #1b2330; --redup: #64708a;
+      --garis: #dde2ec; --aksen: #1f5fbf; --aksen-teks: #ffffff;
+      --ok-bg: #e3f6e8; --ok: #1a6b32; --err-bg: #fde8e8; --err: #9b1c1c;
+      --atas: #14264a;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #12151b; --kartu: #1c212b; --teks: #e8ebf1; --redup: #98a2b8;
+        --garis: #2d3442; --aksen: #6ea8fe; --aksen-teks: #0c1426;
+        --ok-bg: #12301c; --ok: #7ee2a0; --err-bg: #3a1717; --err: #ff9c9c;
+        --atas: #0b0e14;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--teks);
+           font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    a { color: var(--aksen); }
+    .atas { background: var(--atas); color: #fff; position: sticky; top: 0; z-index: 5; }
+    .atas .isi { max-width: 960px; margin: 0 auto; padding: 10px 16px;
+                 display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
+    .merek { font-weight: 700; margin-right: 8px; }
+    .atas nav { display: flex; flex-wrap: wrap; gap: 4px; }
+    .atas nav a { color: #cdd6ea; text-decoration: none; padding: 5px 11px; border-radius: 8px; }
+    .atas nav a:hover { background: rgba(255,255,255,.12); color: #fff; }
+    .atas nav a.aktif { background: var(--aksen); color: var(--aksen-teks); font-weight: 600; }
+    main { max-width: 960px; margin: 0 auto; padding: 18px 16px 40px; }
+    h1 { font-size: 22px; margin: 4px 0 12px; }
+    h2 { font-size: 17px; margin: 22px 0 8px; }
+    .kartu { background: var(--kartu); border: 1px solid var(--garis); border-radius: 12px;
+             padding: 16px; margin: 12px 0; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
     .baris { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
-    button { padding: 8px 14px; border-radius: 8px; border: 1px solid #aab; cursor: pointer; font-size: 15px; }
-    button.utama { background: #1f5fbf; color: #fff; border-color: #1f5fbf; }
-    input { padding: 8px; border: 1px solid #aab; border-radius: 8px; width: 100%; box-sizing: border-box; margin: 4px 0 10px; }
-    table { border-collapse: collapse; width: 100%; font-size: 14px; }
-    th, td { border: 1px solid #d6dbe3; padding: 6px 8px; text-align: left; }
-    .pesan { padding: 10px; border-radius: 8px; margin: 8px 0; }
-    .pesan.error { background: #fde8e8; color: #9b1c1c; }
-    .pesan.success { background: #e3f6e8; color: #1a6b32; }
+    label { display: block; font-size: 13px; color: var(--redup); margin-top: 6px; }
+    input, select { width: 100%; padding: 9px 11px; margin: 4px 0 10px; font: inherit;
+                    color: var(--teks); background: var(--kartu);
+                    border: 1px solid var(--garis); border-radius: 8px; }
+    input:focus, select:focus { outline: 2px solid var(--aksen); outline-offset: 1px; }
+    button { padding: 8px 15px; font: inherit; cursor: pointer; color: var(--teks);
+             background: var(--kartu); border: 1px solid var(--garis); border-radius: 8px; }
+    button:hover { border-color: var(--aksen); }
+    button.utama { background: var(--aksen); color: var(--aksen-teks); border-color: var(--aksen); font-weight: 600; }
+    button.utama:hover { filter: brightness(1.08); }
+    table { border-collapse: collapse; width: 100%; font-size: 14px; background: var(--kartu);
+            border: 1px solid var(--garis); border-radius: 10px; overflow: hidden; }
+    th { background: var(--bg); color: var(--redup); font-size: 12.5px; text-transform: uppercase;
+         letter-spacing: .03em; }
+    th, td { border-bottom: 1px solid var(--garis); padding: 8px 10px; text-align: left; vertical-align: top; }
+    tr:last-child td { border-bottom: 0; }
+    tbody tr:hover td, tr:hover > td { background: rgba(127,127,127,.06); }
+    .pesan { padding: 10px 14px; border-radius: 10px; margin: 10px 0; font-weight: 500; }
+    .pesan.error { background: var(--err-bg); color: var(--err); }
+    .pesan.success { background: var(--ok-bg); color: var(--ok); }
+    @media (max-width: 640px) {
+      table { display: block; overflow-x: auto; white-space: nowrap; }
+      .atas .isi { padding: 8px 12px; }
+    }
   </style>
 </head>
 <body>
-    {% if user.is_authenticated %}
-       <nav class="baris" style="justify-content:flex-start; gap:16px; margin-bottom:8px">
-      {% if user.peran == 'karyawan' %}
-        <a href="{% url 'presensi' %}">Presensi</a>
-        <a href="{% url 'pengajuan' %}">Pengajuan</a>
-        <a href="{% url 'lembur' %}">Lembur</a>
-        <a href="{% url 'slip' %}">Slip Gaji</a>
-      {% elif user.peran == 'manajer' %}
-        <a href="{% url 'verifikasi' %}">Verifikasi</a>
-        <a href="{% url 'capaian' %}">Capaian</a>
-        <a href="{% url 'payroll' %}">Payroll</a>
-        <a href="{% url 'audit' %}">Audit Log</a>
-        <a href="/admin/">Admin</a>
-      {% elif user.peran == 'owner' %}
-        <a href="{% url 'payroll' %}">Payroll</a>
-        <a href="{% url 'audit' %}">Audit Log</a>
-      {% endif %}
+  {% if user.is_authenticated %}
+  {% with n=request.resolver_match.url_name %}
+  <header class="atas">
+    <div class="isi">
+      <span class="merek">&#129530; Pratama Laundry</span>
+      <nav>
+        {% if user.peran == 'karyawan' %}
+          <a href="{% url 'presensi' %}" {% if n == 'presensi' %}class="aktif"{% endif %}>Presensi</a>
+          <a href="{% url 'pengajuan' %}" {% if n == 'pengajuan' %}class="aktif"{% endif %}>Pengajuan</a>
+          <a href="{% url 'lembur' %}" {% if n == 'lembur' %}class="aktif"{% endif %}>Lembur</a>
+          <a href="{% url 'slip' %}" {% if n == 'slip' %}class="aktif"{% endif %}>Slip Gaji</a>
+        {% elif user.peran == 'manajer' %}
+          <a href="{% url 'dashboard' %}" {% if n == 'dashboard' %}class="aktif"{% endif %}>Dashboard</a>
+          <a href="{% url 'verifikasi' %}" {% if n == 'verifikasi' %}class="aktif"{% endif %}>Verifikasi</a>
+          <a href="{% url 'capaian' %}" {% if n == 'capaian' %}class="aktif"{% endif %}>Capaian</a>
+          <a href="{% url 'payroll' %}" {% if n == 'payroll' %}class="aktif"{% endif %}>Payroll</a>
+          <a href="{% url 'audit' %}" {% if n == 'audit' %}class="aktif"{% endif %}>Audit Log</a>
+          <a href="/admin/">Admin</a>
+        {% elif user.peran == 'owner' %}
+          <a href="{% url 'payroll' %}" {% if n == 'payroll' %}class="aktif"{% endif %}>Payroll</a>
+          <a href="{% url 'audit' %}" {% if n == 'audit' %}class="aktif"{% endif %}>Audit Log</a>
+        {% endif %}
+      </nav>
+    </div>
+  </header>
+  {% endwith %}
   {% endif %}
-  {% if messages %}
-    {% for pesan in messages %}
-      <div class="pesan {{ pesan.tags }}">{{ pesan }}</div>
-    {% endfor %}
-  {% endif %}
-  {% block isi %}{% endblock %}
+
+  <main>
+    {% if messages %}
+      {% for pesan in messages %}
+        <div class="pesan {{ pesan.tags }}">{{ pesan }}</div>
+      {% endfor %}
+    {% endif %}
+    {% block isi %}{% endblock %}
+  </main>
 </body>
 </html>
