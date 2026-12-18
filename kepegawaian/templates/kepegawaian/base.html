@@ -57,6 +57,15 @@
     .pesan { padding: 10px 14px; border-radius: 10px; margin: 10px 0; font-weight: 500; }
     .pesan.error { background: var(--err-bg); color: var(--err); }
     .pesan.success { background: var(--ok-bg); color: var(--ok); }
+    .badge { display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 13px;
+             font-weight: 600; border: 1px solid var(--garis); }
+    .badge.hadir, .badge.disetujui, .badge.final { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
+    .badge.terlambat, .badge.belum_lengkap, .badge.ditolak { background: var(--err-bg); color: var(--err); border-color: transparent; }
+    .badge.izin, .badge.sakit, .badge.cuti, .badge.draft { background: rgba(31,95,191,.14); color: var(--aksen); border-color: transparent; }
+    .badge.diajukan, .badge.menunggu_verifikasi { background: rgba(245,158,11,.20); color: var(--teks); border-color: transparent; }
+    .badge.dibatalkan { background: var(--bg); color: var(--redup); }
+    .dua { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+    .dua .kartu { margin: 0; }
     @media (max-width: 640px) {
       table { display: block; overflow-x: auto; white-space: nowrap; }
       .atas .isi { padding: 8px 12px; }

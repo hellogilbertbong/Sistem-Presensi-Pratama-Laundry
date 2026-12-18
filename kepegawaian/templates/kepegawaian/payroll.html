@@ -37,7 +37,7 @@
 {% endif %}
 
 {% if payroll %}
-  <p>Status: <b>{{ payroll.get_status_display }}</b> &middot; Total beban gaji: <b>Rp{{ payroll.total_beban_gaji|floatformat:"0g" }}</b></p>
+  <p>Status: <span class="badge {{ payroll.status }}">{{ payroll.get_status_display }}</span> &middot; Total beban gaji: <b>Rp{{ payroll.total_beban_gaji|floatformat:"0g" }}</b></p>
   {% if payroll.catatan_pengembalian and payroll.status == 'draft' %}
     <p>Catatan Owner: {{ payroll.catatan_pengembalian }}</p>
   {% endif %}

@@ -9,18 +9,24 @@
 </div>
 
 <div class="kartu">
-  <b>Ajukan Lembur</b>
+  <b>Ajukan lembur</b>
   <form method="post">
     {% csrf_token %}
-    <label>Tanggal</label>
-    <input type="date" name="tanggal" required>
-    <label>Jam mulai</label>
-    <input type="time" name="jam_mulai" required>
-    <label>Jam selesai</label>
-    <input type="time" name="jam_selesai" required>
-    <label>Alasan</label>
-    <input type="text" name="alasan" required>
-    <button class="utama" type="submit">Kirim</button>
+    <label for="tgl">Tanggal</label>
+    <input id="tgl" type="date" name="tanggal" required>
+    <div class="dua" style="gap:10px">
+      <div>
+        <label for="jm">Jam mulai</label>
+        <input id="jm" type="time" name="jam_mulai" required>
+      </div>
+      <div>
+        <label for="js">Jam selesai</label>
+        <input id="js" type="time" name="jam_selesai" required>
+      </div>
+    </div>
+    <label for="alasan">Alasan</label>
+    <input id="alasan" type="text" name="alasan" required>
+    <button class="utama" type="submit">Kirim pengajuan</button>
   </form>
 </div>
 
@@ -32,7 +38,7 @@
       <td>{{ l.tanggal|date:"d/m/Y" }}</td>
       <td>{{ l.jam_mulai|time:"H:i" }} - {{ l.jam_selesai|time:"H:i" }}</td>
       <td>{{ l.durasi_jam }} jam</td>
-      <td>{{ l.get_status_display }}</td>
+      <td><span class="badge {{ l.status }}">{{ l.get_status_display }}</span></td>
       <td>{{ l.catatan_verifikasi|default:"-" }}</td>
     </tr>
   {% empty %}
