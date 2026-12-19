@@ -1,0 +1,96 @@
+{% extends 'kepegawaian/base.html' %}
+{% block judul %}Jadwal Shift - Pratama Laundry{% endblock %}
+{% block isi %}
+<style>
+  .grid-jadwal select { margin: 0; padding: 6px 4px; min-width: 96px; font-size: 13px; }
+  .grid-jadwal td, .grid-jadwal th { white-space: nowrap; }
+  .terkunci { display: inline-block; }
+  select.draft { border-color: var(--aksen); }
+</style>
+
+<div class="baris">
+  <div>
+    <h1>Jadwal Shift</h1>
+    <span style="color:var(--redup)">Minggu {{ senin|date:"d M" }} - {{ hari.6|date:"d M Y" }}</span>
+  </div>
+  <div class="baris" style="gap:6px">
+    <a href="?minggu={{ minggu_lalu|date:'Y-m-d' }}">&laquo; Minggu lalu</a>
+    <a href="?minggu={{ minggu_depan|date:'Y-m-d' }}">Minggu depan &raquo;</a>
+  </div>
+</div>
+
+{% if not shift_list %}
+  <div class="kartu">Belum ada shift. Tambahkan dulu lewat <a href="/admin/kepegawaian/shift/">Admin &gt; Shifts</a>.</div>
+{% else %}
+<form method="post">
+  {% csrf_token %}
+  <input type="hidden" name="minggu" value="{{ senin|date:'Y-m-d' }}">
+  <div style="overflow-x:auto">
+  <table class="grid-jadwal">
+    <tr>
+      <th>Karyawan</th>
+      {% for h in hari %}<th>{{ h|date:"D d/m" }}</th>{% endfor %}
+    </tr>
+    {% for b in baris %}
+      <tr>
+        <td><b>{{ b.karyawan.nama }}</b></td>
+        {% for s in b.sel %}
+          <td>
+            {% if s.jadwal and s.jadwal.status_jadwal == 'terbit' %}
+              <span class="badge final terkunci">{{ s.jadwal.shift.nama_shift }}</span>
+            {% else %}
+              <select name="{{ s.nama }}" {% if s.jadwal %}class="draft"{% endif %}>
+                <option value="">- Libur -</option>
+                {% for sh in shift_list %}
+                  <option value="{{ sh.pk }}" {% if s.jadwal and s.jadwal.shift_id == sh.pk %}selected{% endif %}>{{ sh.nama_shift }}</option>
+                {% endfor %}
+              </select>
+            {% endif %}
+          </td>
+        {% endfor %}
+      </tr>
+    {% empty %}
+      <tr><td colspan="8">Belum ada karyawan aktif.</td></tr>
+    {% endfor %}
+  </table>
+  </div>
+  <p style="color:var(--redup); font-size:13px">
+    Kotak hijau = sudah terbit (terkunci). Kotak berpinggir biru = draft tersimpan. Draft minggu ini: <b>{{ jumlah_draft }}</b>.
+  </p>
+  <div class="baris" style="justify-content:flex-start">
+    <button type="submit" name="aksi" value="simpan">Simpan draft</button>
+    <button class="utama" type="submit" name="aksi" value="terbitkan">Simpan dan terbitkan minggu ini</button>
+  </div>
+</form>
+
+<div class="kartu" style="margin-top:20px">
+  <b>Ubah jadwal yang sudah terbit</b>
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="minggu" value="{{ senin|date:'Y-m-d' }}">
+    <input type="hidden" name="aksi" value="ubah_terbit">
+    <div class="dua" style="gap:10px">
+      <div>
+        <label for="kar">Karyawan</label>
+        <select id="kar" name="karyawan">
+          {% for k in karyawan_list %}<option value="{{ k.pk }}">{{ k.nama }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="tgl">Tanggal</label>
+        <input id="tgl" type="date" name="tanggal" required>
+      </div>
+      <div>
+        <label for="sh">Shift baru</label>
+        <select id="sh" name="shift">
+          {% for sh in shift_list %}<option value="{{ sh.pk }}">{{ sh.nama_shift }}</option>{% endfor %}
+        </select>
+      </div>
+    </div>
+    <label for="al">Alasan (wajib)</label>
+    <input id="al" type="text" name="alasan" required>
+    <button type="submit">Ubah jadwal</button>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

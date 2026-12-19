@@ -44,8 +44,7 @@
 
   <div class="tw" style="overflow-x:auto">
   <table>
-    <tr><th>Karyawan</th><th>Jam kerja</th><th>Gaji dasar</th><th>Komisi</th><th>Lembur</th><th>Potongan</th><th>Gaji bersih</th></tr>
-    {% for s in slip %}
+    <tr><th>Karyawan</th><th>Jam kerja</th><th>Gaji dasar</th><th>Komisi</th><th>Lembur</th><th>Potongan</th><th>Gaji bersih</th><th></th></tr>
       <tr>
         <td>{{ s.karyawan.nama }}</td>
         <td>{{ s.jam_kerja }}</td>
@@ -54,9 +53,10 @@
         <td>Rp{{ s.upah_lembur|floatformat:"0g" }} ({{ s.jam_lembur }} jam)</td>
         <td>-Rp{{ s.potongan_terlambat|floatformat:"0g" }} ({{ s.jumlah_terlambat }}x)</td>
         <td><b>Rp{{ s.gaji_bersih|floatformat:"0g" }}</b></td>
+        <td>{% if payroll.status == 'final' %}<a href="{% url 'slip_unduh' s.pk %}">PDF</a>{% endif %}</td>
       </tr>
     {% empty %}
-      <tr><td colspan="7">Belum ada slip.</td></tr>
+      <tr><td colspan="8">Belum ada slip.</td></tr>
     {% endfor %}
   </table>
   </div>

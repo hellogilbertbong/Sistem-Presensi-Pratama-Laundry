@@ -1,0 +1,35 @@
+{% extends 'kepegawaian/base.html' %}
+{% block judul %}Ubah Karyawan - Pratama Laundry{% endblock %}
+{% block isi %}
+<div class="baris">
+  <h1>Ubah: {{ k.nama }} ({{ k.nip }})</h1>
+  <a href="{% url 'karyawan' %}">&laquo; Kembali</a>
+</div>
+
+<div class="kartu">
+  <form method="post">
+    {% csrf_token %}
+    {% include 'kepegawaian/_form_karyawan.html' %}
+    <p style="color:var(--redup); font-size:13px">
+      Perubahan tarif dipakai untuk perhitungan payroll berikutnya yang belum Final.
+      Slip pada payroll yang sudah Final tidak berubah.
+    </p>
+    <button class="utama" type="submit">Simpan perubahan</button>
+  </form>
+</div>
+
+<div class="kartu">
+  <b>Reset password</b>
+  <p style="color:var(--redup); margin:2px 0 6px">
+    Akun: <b>{{ k.pengguna.username }}</b>
+    {% if k.pengguna.sedang_terkunci %}<span class="badge ditolak">Sedang terkunci</span>{% endif %}
+    {% if not k.pengguna.is_active %}<span class="badge dibatalkan">Nonaktif</span>{% endif %}
+  </p>
+  <form method="post" action="{% url 'karyawan_reset_sandi' k.pk %}">
+    {% csrf_token %}
+    <label for="pw">Password baru</label>
+    <input id="pw" type="password" name="password" autocomplete="new-password" required>
+    <button type="submit">Ganti password</button>
+  </form>
+</div>
+{% endblock %}

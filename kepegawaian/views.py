@@ -1,19 +1,23 @@
-from datetime import date, time
+from datetime import date, time, timedelta
 from decimal import Decimal, InvalidOperation
 from functools import wraps
 
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .models import (AuditLog, CapaianKerja, JadwalShift, JenisPengajuan, Karyawan, Lembur,
-                     Payroll, Peran, PengajuanIzin, Pengguna, Presensi, Satuan)
+                     Payroll, Peran, PengajuanIzin, Pengguna, Presensi, Satuan, Shift,
+                     SlipGaji, StatusKerja)
 PESAN_GAGAL = 'Username atau password salah.'
 
 
@@ -54,6 +58,7 @@ def logout_view(request):
 
 @login_required
 def presensi_view(request):
+    Presensi.tandai_kedaluwarsa()
     if request.user.peran == Peran.MANAJER:
         return redirect('dashboard')
     
@@ -406,6 +411,7 @@ def audit_view(request):
 
 @peran_wajib(Peran.MANAJER, Peran.OWNER)
 def dashboard_view(request):
+    Presensi.tandai_kedaluwarsa()
     hari_ini = timezone.localdate()
     presensi_map = {p.karyawan_id: p for p in Presensi.objects.filter(tanggal=hari_ini)}
     jadwal_map = {j.karyawan_id: j for j in JadwalShift.objects
@@ -430,3 +436,265 @@ def dashboard_view(request):
                      + Lembur.objects.filter(status='diajukan').count()),
         'payroll': Payroll.objects.filter(bulan=hari_ini.month, tahun=hari_ini.year).first(),
     })
+
+def _senin(teks):
+    """Senin pada minggu dari tanggal yang diberikan (default: minggu ini)."""
+    try:
+        d = date.fromisoformat(teks) if teks else timezone.localdate()
+    except ValueError:
+        d = timezone.localdate()
+    return d - timedelta(days=d.weekday())
+
+
+@peran_wajib(Peran.MANAJER)
+def jadwal_view(request):
+    senin = _senin(request.GET.get('minggu') or request.POST.get('minggu'))
+    hari = [senin + timedelta(days=i) for i in range(7)]
+    karyawan_list = list(Karyawan.objects.filter(status_aktif=True).order_by('nip'))
+    shift_list = list(Shift.objects.all())
+
+    if request.method == 'POST':
+        aksi = request.POST.get('aksi')
+        try:
+            with transaction.atomic():
+                if aksi in ('simpan', 'terbitkan'):
+                    perubahan = 0
+                    for k in karyawan_list:
+                        for h in hari:
+                            nama = f'j_{k.pk}_{h.isoformat()}'
+                            if nama not in request.POST:
+                                continue  # sel terkunci (sudah Terbit) tidak ikut dikirim
+                            nilai = request.POST[nama]
+                            if nilai:
+                                _, hasil = JadwalShift.susun(k, h, get_object_or_404(Shift, pk=nilai))
+                                perubahan += hasil != 'tetap'
+                            else:
+                                perubahan += JadwalShift.kosongkan(k, h)
+                    if perubahan:
+                        AuditLog.catat(request.user, 'SUSUN_JADWAL', f'Minggu {senin}', '',
+                                       f'{perubahan} perubahan')
+                    pesan = f'Jadwal draft tersimpan ({perubahan} perubahan).'
+                    if aksi == 'terbitkan':
+                        n = JadwalShift.terbitkan_minggu(senin)
+                        if n == 0:
+                            raise ValueError('Tidak ada jadwal draft untuk diterbitkan pada minggu ini.')
+                        AuditLog.catat(request.user, 'TERBITKAN_JADWAL', f'Minggu {senin}',
+                                       'Draft', f'Terbit ({n} jadwal)')
+                        pesan = f'{n} jadwal diterbitkan. Karyawan sudah bisa presensi sesuai jadwal.'
+                elif aksi == 'ubah_terbit':
+                    k = get_object_or_404(Karyawan, pk=request.POST.get('karyawan'))
+                    tgl = _tanggal(request.POST.get('tanggal', ''))
+                    j = get_object_or_404(JadwalShift, karyawan=k, tanggal=tgl)
+                    baru = get_object_or_404(Shift, pk=request.POST.get('shift'))
+                    alasan = request.POST.get('alasan', '').strip()
+                    lama = str(j.shift)
+                    j.ubah_terbit(baru, alasan)
+                    AuditLog.catat(request.user, 'UBAH_JADWAL_TERBIT', f'{k.nip} {tgl}', lama,
+                                   f'{baru} (alasan: {alasan})')
+                    pesan = 'Jadwal terbit diubah.'
+                else:
+                    raise ValueError('Aksi tidak dikenal.')
+        except ValueError as galat:
+            messages.error(request, str(galat))
+        else:
+            messages.success(request, pesan)
+        return redirect(f"{reverse('jadwal')}?minggu={senin.isoformat()}")
+
+    peta = {(j.karyawan_id, j.tanggal): j
+            for j in JadwalShift.objects.filter(tanggal__range=(hari[0], hari[-1])).select_related('shift')}
+    baris = [{'karyawan': k,
+              'sel': [{'tanggal': h, 'nama': f'j_{k.pk}_{h.isoformat()}', 'jadwal': peta.get((k.pk, h))}
+                      for h in hari]}
+             for k in karyawan_list]
+    return render(request, 'kepegawaian/jadwal.html', {
+        'senin': senin, 'minggu_lalu': senin - timedelta(days=7),
+        'minggu_depan': senin + timedelta(days=7), 'hari': hari, 'baris': baris,
+        'shift_list': shift_list, 'karyawan_list': karyawan_list,
+        'jumlah_draft': sum(1 for j in peta.values() if j.status_jadwal == 'draft'),
+    })
+
+
+@peran_wajib(Peran.KARYAWAN)
+def jadwal_saya_view(request):
+    karyawan = getattr(request.user, 'karyawan', None)
+    if karyawan is None:
+        return redirect('presensi')
+    hari_ini = timezone.localdate()
+    daftar = JadwalShift.objects.filter(
+        karyawan=karyawan, status_jadwal='terbit',
+        tanggal__gte=hari_ini, tanggal__lte=hari_ini + timedelta(days=13),
+    ).select_related('shift')
+    return render(request, 'kepegawaian/jadwal_saya.html', {'daftar': daftar, 'hari_ini': hari_ini})
+
+def _ringkas(p):
+    masuk = p.jam_masuk.strftime('%H:%M') if p.jam_masuk else '-'
+    pulang = p.jam_pulang.strftime('%H:%M') if p.jam_pulang else '-'
+    return f'masuk {masuk}, pulang {pulang}, {p.get_status_kehadiran_display() or "-"}'
+
+
+@peran_wajib(Peran.MANAJER)
+def koreksi_view(request):
+    Presensi.tandai_kedaluwarsa()
+    if request.method == 'POST':
+        try:
+            bulan, tahun = int(request.POST['bulan']), int(request.POST['tahun'])
+        except (KeyError, ValueError):
+            bulan, tahun = _periode(request)
+        try:
+            with transaction.atomic():
+                masuk = _jam(request.POST.get('jam_masuk'))
+                pulang = _jam(request.POST['jam_pulang']) if request.POST.get('jam_pulang') else None
+                alasan = request.POST.get('alasan', '').strip()
+                if request.POST.get('aksi') == 'manual':
+                    k = get_object_or_404(Karyawan, pk=request.POST.get('karyawan'))
+                    p = Presensi.catat_manual(k, _tanggal(request.POST.get('tanggal', '')),
+                                              masuk, pulang, alasan)
+                    lama, aksi = '', 'TAMBAH_PRESENSI'
+                else:
+                    p = get_object_or_404(Presensi, pk=request.POST.get('pk'))
+                    lama, aksi = _ringkas(p), 'KOREKSI_PRESENSI'
+                    p.koreksi(masuk, pulang, alasan)
+                AuditLog.catat(request.user, aksi, f'{p.karyawan.nip} {p.tanggal}', lama,
+                               f'{_ringkas(p)} (alasan: {alasan})')
+        except ValueError as galat:
+            messages.error(request, str(galat))
+        else:
+            messages.success(request, 'Presensi disimpan.')
+        return redirect(f"{reverse('koreksi')}?bulan={bulan}&tahun={tahun}")
+
+    bulan, tahun = _periode(request)
+    semua = request.GET.get('semua') == '1'
+    daftar = Presensi.objects.filter(tanggal__year=tahun, tanggal__month=bulan).select_related('karyawan')
+    if not semua:
+        daftar = daftar.filter(status_kehadiran='belum_lengkap')
+    return render(request, 'kepegawaian/koreksi.html', {
+        'bulan': bulan, 'tahun': tahun, 'semua': semua,
+        'daftar': daftar.order_by('-tanggal', 'karyawan__nip'),
+        'terkunci': Payroll.objects.filter(bulan=bulan, tahun=tahun, status='final').exists(),
+        'karyawan_list': Karyawan.objects.filter(status_aktif=True).order_by('nip'),
+    })
+
+def _data_karyawan(post):
+    nama = post.get('nama', '').strip()
+    jabatan = post.get('jabatan', '').strip()
+    if not nama or not jabatan:
+        raise ValueError('Nama dan jabatan wajib diisi.')
+    status = post.get('status_kerja')
+    if status not in StatusKerja.values:
+        raise ValueError('Status kerja tidak valid.')
+    angka = {k: _angka(post.get(k) or '0')
+             for k in ('gaji_pokok', 'tarif_per_jam', 'tarif_komisi', 'tarif_lembur')}
+    if any((not v.is_finite()) or v < 0 for v in angka.values()):
+        raise ValueError('Nominal tidak valid atau negatif.')
+    if status == 'tetap' and angka['gaji_pokok'] <= 0:
+        raise ValueError('Karyawan tetap wajib punya gaji pokok.')
+    if status == 'harian' and angka['tarif_per_jam'] <= 0:
+        raise ValueError('Karyawan harian wajib punya tarif per jam.')
+    try:
+        kuota = int(post.get('kuota_cuti_tahunan') or 0)
+    except ValueError:
+        raise ValueError('Kuota cuti tidak valid.')
+    if kuota < 0:
+        raise ValueError('Kuota cuti tidak boleh negatif.')
+    return {'nama': nama, 'alamat': post.get('alamat', '').strip(),
+            'no_kontak': post.get('no_kontak', '').strip(), 'jabatan': jabatan,
+            'status_kerja': status, **angka, 'kuota_cuti_tahunan': kuota,
+            'tanggal_masuk': _tanggal(post.get('tanggal_masuk', ''))}
+
+
+def _ringkas_karyawan(k):
+    return (f'{k.nama}, {k.jabatan}, {k.status_kerja}, pokok {k.gaji_pokok}, '
+            f'per jam {k.tarif_per_jam}, komisi {k.tarif_komisi}, lembur {k.tarif_lembur}, '
+            f'kuota cuti {k.kuota_cuti_tahunan}')
+
+
+@peran_wajib(Peran.MANAJER)
+def karyawan_view(request):
+    if request.method == 'POST':
+        try:
+            with transaction.atomic():
+                data = _data_karyawan(request.POST)
+                data['nip'] = request.POST.get('nip', '').strip()
+                if not data['nip']:
+                    raise ValueError('NIP wajib diisi.')
+                k = Karyawan.daftarkan(request.POST.get('username', '').strip(),
+                                       request.POST.get('password', ''), data)
+                AuditLog.catat(request.user, 'TAMBAH_KARYAWAN', k.nip, '', _ringkas_karyawan(k))
+        except ValueError as galat:
+            messages.error(request, str(galat))
+        else:
+            messages.success(request, f'Karyawan {k.nama} ditambahkan.')
+        return redirect('karyawan')
+    return render(request, 'kepegawaian/karyawan.html', {
+        'daftar': Karyawan.objects.select_related('pengguna').order_by('-status_aktif', 'nip'),
+        'status_pilihan': StatusKerja.choices,
+    })
+
+
+@peran_wajib(Peran.MANAJER)
+def karyawan_ubah(request, pk):
+    k = get_object_or_404(Karyawan.objects.select_related('pengguna'), pk=pk)
+    if request.method == 'POST':
+        try:
+            with transaction.atomic():
+                lama = _ringkas_karyawan(k)
+                k.ubah_data(_data_karyawan(request.POST))
+                AuditLog.catat(request.user, 'UBAH_KARYAWAN', k.nip, lama, _ringkas_karyawan(k))
+        except ValueError as galat:
+            messages.error(request, str(galat))
+            return redirect('karyawan_ubah', pk=pk)
+        messages.success(request, 'Data karyawan diperbarui.')
+        return redirect('karyawan')
+    return render(request, 'kepegawaian/karyawan_ubah.html',
+                  {'k': k, 'status_pilihan': StatusKerja.choices})
+
+
+@peran_wajib(Peran.MANAJER)
+@require_POST
+def karyawan_nonaktif(request, pk):
+    k = get_object_or_404(Karyawan, pk=pk)
+    if not k.status_aktif:
+        messages.error(request, 'Karyawan sudah nonaktif.')
+    else:
+        with transaction.atomic():
+            k.nonaktifkan()
+            AuditLog.catat(request.user, 'NONAKTIFKAN_KARYAWAN', k.nip, 'Aktif', 'Nonaktif')
+        messages.success(request, f'{k.nama} dinonaktifkan. Riwayat presensi tetap tersimpan.')
+    return redirect('karyawan')
+
+
+@peran_wajib(Peran.MANAJER)
+@require_POST
+def karyawan_reset_sandi(request, pk):
+    k = get_object_or_404(Karyawan.objects.select_related('pengguna'), pk=pk)
+    baru = request.POST.get('password', '')
+    try:
+        validate_password(baru, k.pengguna)
+    except ValidationError as galat:
+        messages.error(request, ' '.join(galat.messages))
+    else:
+        akun = k.pengguna
+        akun.set_password(baru)
+        akun.percobaan_gagal = 0
+        akun.terkunci_sampai = None
+        akun.save()
+        AuditLog.catat(request.user, 'RESET_SANDI', k.nip, '', 'Password diganti')
+        messages.success(request, 'Password diganti dan akun dibuka dari kuncinya.')
+    return redirect('karyawan_ubah', pk=pk)
+
+@login_required
+def slip_unduh(request, pk):
+    """Unduh slip PDF. Karyawan hanya slip miliknya; slip hanya untuk payroll Final."""
+    qs = SlipGaji.objects.select_related('payroll', 'karyawan').filter(payroll__status='final')
+    if request.user.peran == Peran.KARYAWAN:
+        qs = qs.filter(karyawan__pengguna=request.user)
+    slip = get_object_or_404(qs, pk=pk)
+    try:
+        isi = slip.buat_pdf()
+    except ImportError:
+        messages.error(request, 'Pustaka PDF belum terpasang. Jalankan: pip install reportlab')
+        return redirect('presensi')
+    respons = HttpResponse(isi, content_type='application/pdf')
+    respons['Content-Disposition'] = (
+        f'attachment; filename="slip-gaji-{slip.payroll.tahun}-{slip.payroll.bulan:02d}-{slip.karyawan.nip}.pdf"')
+    return respons

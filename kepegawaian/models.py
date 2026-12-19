@@ -5,6 +5,8 @@ from decimal import Decimal
 
 from django.db import models, transaction
 from django.utils import timezone
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 
 # Konstanta aturan bisnis (NFR-001)
 MAKS_PERCOBAAN_LOGIN = 5
@@ -79,6 +81,28 @@ class Karyawan(models.Model):
         self.save(update_fields=['status_aktif'])
         self.pengguna.is_active = False
         self.pengguna.save(update_fields=['is_active'])
+    
+    @classmethod
+    def daftarkan(cls, username, password, data):
+        """Buat akun Pengguna (peran Karyawan) dan data Karyawan sekaligus (UC-02)."""
+        if not username:
+            raise ValueError('Username wajib diisi.')
+        if Pengguna.objects.filter(username=username).exists():
+            raise ValueError('Username sudah dipakai.')
+        if cls.objects.filter(nip=data['nip']).exists():
+            raise ValueError('NIP sudah terdaftar.')
+        try:
+            validate_password(password)
+        except ValidationError as galat:
+            raise ValueError(' '.join(galat.messages))
+        akun = Pengguna.objects.create_user(username=username, password=password,
+                                            peran=Peran.KARYAWAN)
+        return cls.objects.create(pengguna=akun, **data)
+
+    def ubah_data(self, data):
+        for kolom, nilai in data.items():
+            setattr(self, kolom, nilai)
+        self.save()
 
     def hitung_sisa_cuti(self):
         """Kuota cuti tahunan hanya untuk karyawan tetap (UC-06 A2)."""
@@ -157,6 +181,45 @@ class JadwalShift(models.Model):
         self.save(update_fields=['status_jadwal'])
 
     @classmethod
+    def susun(cls, karyawan, tanggal, shift):
+        """Atur shift pada satu tanggal. Jadwal yang sudah Terbit tidak boleh diubah di sini."""
+        jadwal = cls.objects.filter(karyawan=karyawan, tanggal=tanggal).first()
+        if jadwal is None:
+            return cls.objects.create(karyawan=karyawan, tanggal=tanggal, shift=shift), 'dibuat'
+        if jadwal.status_jadwal == StatusJadwal.TERBIT:
+            raise ValueError('Jadwal sudah terbit. Gunakan "Ubah jadwal terbit" dengan alasan.')
+        if jadwal.shift_id == shift.pk:
+            return jadwal, 'tetap'
+        jadwal.shift = shift
+        jadwal.save(update_fields=['shift'])
+        return jadwal, 'diubah'
+
+    @classmethod
+    def kosongkan(cls, karyawan, tanggal):
+        """Hapus jadwal Draft (jadi libur). Mengembalikan True bila ada yang dihapus."""
+        jumlah, _ = cls.objects.filter(karyawan=karyawan, tanggal=tanggal,
+                                       status_jadwal=StatusJadwal.DRAFT).delete()
+        return jumlah > 0
+
+    @classmethod
+    def terbitkan_minggu(cls, senin):
+        return cls.objects.filter(
+            tanggal__range=(senin, senin + timedelta(days=6)),
+            status_jadwal=StatusJadwal.DRAFT,
+        ).update(status_jadwal=StatusJadwal.TERBIT)
+
+    def ubah_terbit(self, shift_baru, alasan):
+        """Ubah jadwal yang sudah Terbit (UC-04), wajib beralasan dan dicatat di audit log."""
+        if self.status_jadwal != StatusJadwal.TERBIT:
+            raise ValueError('Hanya jadwal berstatus Terbit yang diubah lewat fitur ini.')
+        if not alasan:
+            raise ValueError('Alasan perubahan wajib diisi.')
+        if Presensi.objects.filter(jadwal=self, jam_masuk__isnull=False).exists():
+            raise ValueError('Karyawan sudah presensi pada jadwal ini, tidak dapat diubah.')
+        self.shift = shift_baru
+        self.save(update_fields=['shift']) 
+
+    @classmethod
     def cari_jadwal(cls, karyawan, tanggal):
         """Jadwal Terbit milik karyawan pada tanggal tertentu, atau None."""
         return cls.objects.filter(karyawan=karyawan, tanggal=tanggal,
@@ -223,6 +286,44 @@ class Presensi(models.Model):
         if self.jam_masuk and not self.jam_pulang:
             self.status_kehadiran = StatusKehadiran.BELUM_LENGKAP
             self.save(update_fields=['status_kehadiran'])
+    
+    @classmethod
+    def tandai_kedaluwarsa(cls):
+        """Presensi masuk tanpa pulang pada hari yang sudah lewat jadi Belum Lengkap (UC-03 A3)."""
+        return (cls.objects
+                .filter(jam_masuk__isnull=False, jam_pulang__isnull=True,
+                        tanggal__lt=timezone.localdate())
+                .exclude(status_kehadiran=StatusKehadiran.BELUM_LENGKAP)
+                .update(status_kehadiran=StatusKehadiran.BELUM_LENGKAP))
+
+    def koreksi(self, jam_masuk, jam_pulang, alasan):
+        """Koreksi oleh Manajer (UC-17). Status dan durasi dihitung ulang."""
+        if not alasan:
+            raise ValueError('Alasan koreksi wajib diisi.')
+        if Payroll.periode_terkunci(self.tanggal):
+            raise ValueError('Payroll periode ini sudah Final, presensi terkunci.')
+        if jam_pulang is not None and _menit(jam_pulang) <= _menit(jam_masuk):
+            raise ValueError('Jam pulang harus setelah jam masuk.')
+        jadwal = self.jadwal or JadwalShift.objects.filter(
+            karyawan=self.karyawan, tanggal=self.tanggal).select_related('shift').first()
+        if jadwal is None:
+            raise ValueError('Tidak ada jadwal pada tanggal tersebut, jam mulai shift tidak diketahui.')
+        self.jadwal = jadwal
+        self.jam_masuk = jam_masuk
+        self.jam_pulang = jam_pulang
+        self.hitung_status(jadwal.shift.jam_mulai)
+        self.durasi_kerja_menit = 0
+        self.hitung_durasi()
+        self.save()
+
+    @classmethod
+    def catat_manual(cls, karyawan, tanggal, jam_masuk, jam_pulang, alasan):
+        """Tambah presensi untuk karyawan yang lupa presensi sama sekali."""
+        if cls.objects.filter(karyawan=karyawan, tanggal=tanggal).exists():
+            raise ValueError('Presensi pada tanggal itu sudah ada, gunakan koreksi.')
+        presensi = cls(karyawan=karyawan, tanggal=tanggal)
+        presensi.koreksi(jam_masuk, jam_pulang, alasan)
+        return presensi
 
     @classmethod
     def tandai_status(cls, karyawan, tanggal, jenis):
@@ -575,7 +676,6 @@ class Payroll(models.Model):
 class SlipGaji(models.Model):
     payroll = models.ForeignKey(Payroll, on_delete=models.CASCADE, related_name='slip')
     karyawan = models.ForeignKey(Karyawan, on_delete=models.PROTECT, related_name='slip')
-    # Salinan komponen saat dihitung, supaya slip Final tidak berubah bila tarif berubah
     jam_kerja = models.DecimalField(max_digits=8, decimal_places=2, default=0)
     total_volume = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     tarif_komisi = models.DecimalField(max_digits=12, decimal_places=2, default=0)
@@ -618,3 +718,54 @@ class SlipGaji(models.Model):
         self.gaji_bersih = (self.gaji_dasar + self.total_komisi
                             + self.upah_lembur - self.potongan_terlambat)
         return self.gaji_bersih
+
+    def buat_pdf(self):
+        """Slip gaji sebagai berkas PDF (UC-12). Mengembalikan bytes."""
+        from io import BytesIO
+
+        from reportlab.lib import colors
+        from reportlab.lib.pagesizes import A5
+        from reportlab.lib.styles import getSampleStyleSheet
+        from reportlab.lib.units import cm
+        from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+        def rp(n):
+            return 'Rp' + f'{n:,.0f}'.replace(',', '.')
+
+        k, p = self.karyawan, self.payroll
+        gaya = getSampleStyleSheet()
+        dasar = 'Gaji pokok' if k.status_kerja == StatusKerja.TETAP else f'Gaji dasar ({self.jam_kerja} jam)'
+        rincian = [
+            ['Komponen', 'Nilai'],
+            [dasar, rp(self.gaji_dasar)],
+            [f'Komisi ({self.total_volume} x {rp(self.tarif_komisi)})', rp(self.total_komisi)],
+            [f'Upah lembur ({self.jam_lembur} jam x {rp(self.tarif_lembur)})', rp(self.upah_lembur)],
+            [f'Potongan terlambat ({self.jumlah_terlambat}x)', '-' + rp(self.potongan_terlambat)],
+            ['Gaji bersih', rp(self.gaji_bersih)],
+        ]
+        identitas = Table([['Nama', k.nama], ['NIP', k.nip], ['Jabatan', k.jabatan],
+                           ['Status kerja', k.get_status_kerja_display()]],
+                          colWidths=[3 * cm, 8 * cm])
+        identitas.setStyle(TableStyle([('FONTSIZE', (0, 0), (-1, -1), 9),
+                                       ('TOPPADDING', (0, 0), (-1, -1), 2),
+                                       ('BOTTOMPADDING', (0, 0), (-1, -1), 2)]))
+        tabel = Table(rincian, colWidths=[8 * cm, 3 * cm])
+        tabel.setStyle(TableStyle([
+            ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
+            ('BACKGROUND', (0, 0), (-1, 0), colors.lightgrey),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTNAME', (0, -1), (-1, -1), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, -1), 9),
+            ('ALIGN', (1, 0), (1, -1), 'RIGHT'),
+        ]))
+        buf = BytesIO()
+        doc = SimpleDocTemplate(buf, pagesize=A5, leftMargin=1.9 * cm, rightMargin=1.9 * cm,
+                                topMargin=1.5 * cm, bottomMargin=1.5 * cm,
+                                title=f'Slip Gaji {k.nama} {p.bulan:02d}-{p.tahun}')
+        doc.build([
+            Paragraph('Pratama Laundry', gaya['Title']),
+            Paragraph(f'Slip Gaji Periode {p.bulan:02d}/{p.tahun}', gaya['Heading3']),
+            Spacer(1, 0.3 * cm), identitas, Spacer(1, 0.5 * cm), tabel, Spacer(1, 0.6 * cm),
+            Paragraph('Dokumen ini dibuat otomatis oleh sistem.', gaya['Italic']),
+        ])
+        return buf.getvalue()

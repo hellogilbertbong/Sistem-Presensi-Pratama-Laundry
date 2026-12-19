@@ -1,0 +1,63 @@
+{% extends 'kepegawaian/base.html' %}
+{% block judul %}Karyawan - Pratama Laundry{% endblock %}
+{% block isi %}
+<div class="baris">
+  <h1>Karyawan</h1>
+  <form method="post" action="{% url 'logout' %}">{% csrf_token %}
+    <button type="submit">Keluar ({{ request.user.username }})</button>
+  </form>
+</div>
+
+<table>
+  <tr><th>NIP</th><th>Nama</th><th>Jabatan</th><th>Status kerja</th><th>Status</th><th></th></tr>
+  {% for k in daftar %}
+    <tr>
+      <td>{{ k.nip }}</td>
+      <td>{{ k.nama }}<br><small style="color:var(--redup)">@{{ k.pengguna.username }}</small></td>
+      <td>{{ k.jabatan }}</td>
+      <td>{{ k.get_status_kerja_display }}</td>
+      <td>
+        {% if k.status_aktif %}<span class="badge final">Aktif</span>{% else %}<span class="badge dibatalkan">Nonaktif</span>{% endif %}
+      </td>
+      <td>
+        <div class="baris" style="justify-content:flex-start; gap:6px">
+          <a href="{% url 'karyawan_ubah' k.pk %}">Ubah</a>
+          {% if k.status_aktif %}
+            <form method="post" action="{% url 'karyawan_nonaktif' k.pk %}"
+                  onsubmit="return confirm('Nonaktifkan {{ k.nama|escapejs }}? Akunnya tidak bisa login lagi.')">
+              {% csrf_token %}
+              <button type="submit">Nonaktifkan</button>
+            </form>
+          {% endif %}
+        </div>
+      </td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="6">Belum ada karyawan.</td></tr>
+  {% endfor %}
+</table>
+
+<div class="kartu" style="margin-top:20px">
+  <b>Tambah karyawan baru</b>
+  <p style="color:var(--redup); margin:2px 0 6px">Akun login (peran Karyawan) dibuat sekaligus.</p>
+  <form method="post">
+    {% csrf_token %}
+    <div class="dua" style="gap:10px">
+      <div>
+        <label for="nip">NIP</label>
+        <input id="nip" type="text" name="nip" required>
+      </div>
+      <div>
+        <label for="un">Username</label>
+        <input id="un" type="text" name="username" autocomplete="off" required>
+      </div>
+      <div>
+        <label for="pw">Password awal</label>
+        <input id="pw" type="password" name="password" autocomplete="new-password" required>
+      </div>
+    </div>
+    {% include 'kepegawaian/_form_karyawan.html' with k=None %}
+    <button class="utama" type="submit">Tambah karyawan</button>
+  </form>
+</div>
+{% endblock %}

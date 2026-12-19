@@ -81,11 +81,15 @@
       <nav>
         {% if user.peran == 'karyawan' %}
           <a href="{% url 'presensi' %}" {% if n == 'presensi' %}class="aktif"{% endif %}>Presensi</a>
+          <a href="{% url 'jadwal_saya' %}" {% if n == 'jadwal_saya' %}class="aktif"{% endif %}>Jadwal</a>
           <a href="{% url 'pengajuan' %}" {% if n == 'pengajuan' %}class="aktif"{% endif %}>Pengajuan</a>
           <a href="{% url 'lembur' %}" {% if n == 'lembur' %}class="aktif"{% endif %}>Lembur</a>
           <a href="{% url 'slip' %}" {% if n == 'slip' %}class="aktif"{% endif %}>Slip Gaji</a>
         {% elif user.peran == 'manajer' %}
           <a href="{% url 'dashboard' %}" {% if n == 'dashboard' %}class="aktif"{% endif %}>Dashboard</a>
+          <a href="{% url 'jadwal' %}" {% if n == 'jadwal' %}class="aktif"{% endif %}>Jadwal</a>
+          <a href="{% url 'koreksi' %}" {% if n == 'koreksi' %}class="aktif"{% endif %}>Koreksi</a>
+          <a href="{% url 'karyawan' %}" {% if n == 'karyawan' or n == 'karyawan_ubah' %}class="aktif"{% endif %}>Karyawan</a>
           <a href="{% url 'verifikasi' %}" {% if n == 'verifikasi' %}class="aktif"{% endif %}>Verifikasi</a>
           <a href="{% url 'capaian' %}" {% if n == 'capaian' %}class="aktif"{% endif %}>Capaian</a>
           <a href="{% url 'payroll' %}" {% if n == 'payroll' %}class="aktif"{% endif %}>Payroll</a>

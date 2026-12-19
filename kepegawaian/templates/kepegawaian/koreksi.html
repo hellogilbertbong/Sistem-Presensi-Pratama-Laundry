@@ -1,0 +1,93 @@
+{% extends 'kepegawaian/base.html' %}
+{% block judul %}Koreksi Presensi - Pratama Laundry{% endblock %}
+{% block isi %}
+<style>
+  .inline input { width: auto; margin: 0 4px 0 0; padding: 6px 8px; }
+  .inline .alasan { width: 190px; }
+  .inline button { padding: 6px 12px; }
+</style>
+
+<div class="baris">
+  <h1>Koreksi Presensi</h1>
+  <form method="post" action="{% url 'logout' %}">{% csrf_token %}
+    <button type="submit">Keluar ({{ request.user.username }})</button>
+  </form>
+</div>
+
+<form method="get" class="baris" style="justify-content:flex-start">
+  <input type="number" name="bulan" min="1" max="12" value="{{ bulan }}" style="width:90px">
+  <input type="number" name="tahun" value="{{ tahun }}" style="width:110px">
+  <label style="margin:0"><input type="checkbox" name="semua" value="1" {% if semua %}checked{% endif %} style="width:auto; margin:0 4px 0 0"> Tampilkan semua presensi</label>
+  <button type="submit">Tampilkan</button>
+</form>
+
+{% if terkunci %}
+  <div class="pesan error">Payroll periode {{ bulan }}/{{ tahun }} sudah Final. Presensi terkunci dan tidak dapat dikoreksi.</div>
+{% endif %}
+
+<h2>{% if semua %}Semua presensi{% else %}Perlu dikoreksi (Belum Lengkap){% endif %}</h2>
+<table>
+  <tr><th>Tanggal</th><th>Karyawan</th><th>Status</th><th>Koreksi</th></tr>
+  {% for p in daftar %}
+    <tr>
+      <td>{{ p.tanggal|date:"d/m/Y" }}</td>
+      <td>{{ p.karyawan.nama }}</td>
+      <td>{% if p.status_kehadiran %}<span class="badge {{ p.status_kehadiran }}">{{ p.get_status_kehadiran_display }}</span>{% else %}-{% endif %}</td>
+      <td>
+        {% if terkunci %}
+          <span style="color:var(--redup)">Terkunci</span>
+        {% else %}
+          <form method="post" class="inline">
+            {% csrf_token %}
+            <input type="hidden" name="pk" value="{{ p.pk }}">
+            <input type="hidden" name="bulan" value="{{ bulan }}">
+            <input type="hidden" name="tahun" value="{{ tahun }}">
+            <input type="time" name="jam_masuk" value="{{ p.jam_masuk|time:'H:i' }}" required>
+            <input type="time" name="jam_pulang" value="{{ p.jam_pulang|time:'H:i' }}">
+            <input class="alasan" type="text" name="alasan" placeholder="Alasan (wajib)" required>
+            <button class="utama" type="submit">Simpan</button>
+          </form>
+        {% endif %}
+      </td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="4">{% if semua %}Belum ada presensi pada periode ini.{% else %}Tidak ada presensi yang perlu dikoreksi.{% endif %}</td></tr>
+  {% endfor %}
+</table>
+
+{% if not terkunci %}
+<div class="kartu" style="margin-top:20px">
+  <b>Tambah presensi manual</b>
+  <p style="color:var(--redup); margin:2px 0 6px">Untuk karyawan yang lupa presensi sama sekali. Harus ada jadwal pada tanggal itu.</p>
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="aksi" value="manual">
+    <input type="hidden" name="bulan" value="{{ bulan }}">
+    <input type="hidden" name="tahun" value="{{ tahun }}">
+    <div class="dua" style="gap:10px">
+      <div>
+        <label for="kar">Karyawan</label>
+        <select id="kar" name="karyawan">
+          {% for k in karyawan_list %}<option value="{{ k.pk }}">{{ k.nama }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="tgl">Tanggal</label>
+        <input id="tgl" type="date" name="tanggal" required>
+      </div>
+      <div>
+        <label for="jm">Jam masuk</label>
+        <input id="jm" type="time" name="jam_masuk" required>
+      </div>
+      <div>
+        <label for="jp">Jam pulang (boleh kosong)</label>
+        <input id="jp" type="time" name="jam_pulang">
+      </div>
+    </div>
+    <label for="al">Alasan (wajib)</label>
+    <input id="al" type="text" name="alasan" required>
+    <button class="utama" type="submit">Tambah presensi</button>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

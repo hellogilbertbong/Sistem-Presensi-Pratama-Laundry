@@ -1,0 +1,24 @@
+{% extends 'kepegawaian/base.html' %}
+{% block judul %}Jadwal Saya - Pratama Laundry{% endblock %}
+{% block isi %}
+<div class="baris">
+  <h1>Jadwal Saya</h1>
+  <form method="post" action="{% url 'logout' %}">{% csrf_token %}
+    <button type="submit">Keluar ({{ request.user.username }})</button>
+  </form>
+</div>
+<p style="color:var(--redup)">Jadwal terbit untuk 14 hari ke depan.</p>
+
+<table>
+  <tr><th>Tanggal</th><th>Shift</th><th>Jam</th></tr>
+  {% for j in daftar %}
+    <tr>
+      <td>{{ j.tanggal|date:"l, d F Y" }}{% if j.tanggal == hari_ini %} <span class="badge hadir">Hari ini</span>{% endif %}</td>
+      <td>{{ j.shift.nama_shift }}</td>
+      <td>{{ j.shift.jam_mulai|time:"H:i" }} - {{ j.shift.jam_selesai|time:"H:i" }}</td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="3">Belum ada jadwal terbit untuk 14 hari ke depan.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

@@ -1,1 +1,2 @@
 Django==6.1.4
+reportlab==5.1.3

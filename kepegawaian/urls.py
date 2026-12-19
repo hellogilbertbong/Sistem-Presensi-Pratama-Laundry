@@ -20,4 +20,12 @@ urlpatterns = [
     path('slip/', views.slip_view, name='slip'),
     path('audit/', views.audit_view, name='audit'),
     path('dashboard/', views.dashboard_view, name='dashboard'),
+    path('jadwal/', views.jadwal_view, name='jadwal'),
+    path('jadwal-saya/', views.jadwal_saya_view, name='jadwal_saya'),
+    path('koreksi/', views.koreksi_view, name='koreksi'),
+    path('karyawan/', views.karyawan_view, name='karyawan'),
+    path('karyawan/<int:pk>/', views.karyawan_ubah, name='karyawan_ubah'),
+    path('karyawan/<int:pk>/nonaktifkan/', views.karyawan_nonaktif, name='karyawan_nonaktif'),
+    path('karyawan/<int:pk>/reset-sandi/', views.karyawan_reset_sandi, name='karyawan_reset_sandi'),
+    path('slip/<int:pk>/pdf/', views.slip_unduh, name='slip_unduh'),
 ]

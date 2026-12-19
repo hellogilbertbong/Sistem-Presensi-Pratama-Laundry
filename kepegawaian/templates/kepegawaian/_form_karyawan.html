@@ -1,0 +1,49 @@
+{% load l10n %}
+<label for="nama">Nama</label>
+<input id="nama" type="text" name="nama" value="{{ k.nama }}" required>
+<div class="dua" style="gap:10px">
+  <div>
+    <label for="jabatan">Jabatan</label>
+    <input id="jabatan" type="text" name="jabatan" value="{{ k.jabatan }}" required>
+  </div>
+  <div>
+    <label for="sk">Status kerja</label>
+    <select id="sk" name="status_kerja">
+      {% for nilai, nama in status_pilihan %}
+        <option value="{{ nilai }}" {% if k and k.status_kerja == nilai %}selected{% endif %}>{{ nama }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div>
+    <label for="nk">No. kontak</label>
+    <input id="nk" type="text" name="no_kontak" value="{{ k.no_kontak }}">
+  </div>
+  <div>
+    <label for="tm">Tanggal masuk</label>
+    <input id="tm" type="date" name="tanggal_masuk" value="{{ k.tanggal_masuk|date:'Y-m-d' }}" required>
+  </div>
+</div>
+<label for="al">Alamat</label>
+<input id="al" type="text" name="alamat" value="{{ k.alamat }}">
+<div class="dua" style="gap:10px">
+  <div>
+    <label for="gp">Gaji pokok (tetap)</label>
+    <input id="gp" type="number" step="0.01" min="0" name="gaji_pokok" value="{{ k.gaji_pokok|unlocalize }}">
+  </div>
+  <div>
+    <label for="tj">Tarif per jam (harian)</label>
+    <input id="tj" type="number" step="0.01" min="0" name="tarif_per_jam" value="{{ k.tarif_per_jam|unlocalize }}">
+  </div>
+  <div>
+    <label for="tk">Tarif komisi per satuan</label>
+    <input id="tk" type="number" step="0.01" min="0" name="tarif_komisi" value="{{ k.tarif_komisi|unlocalize }}">
+  </div>
+  <div>
+    <label for="tl">Tarif lembur per jam</label>
+    <input id="tl" type="number" step="0.01" min="0" name="tarif_lembur" value="{{ k.tarif_lembur|unlocalize }}">
+  </div>
+  <div>
+    <label for="kc">Kuota cuti tahunan (hari)</label>
+    <input id="kc" type="number" min="0" name="kuota_cuti_tahunan" value="{% if k %}{{ k.kuota_cuti_tahunan }}{% else %}12{% endif %}">
+  </div>
+</div>
