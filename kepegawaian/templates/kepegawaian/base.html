@@ -66,6 +66,15 @@
     .badge.dibatalkan { background: var(--bg); color: var(--redup); }
     .dua { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
     .dua .kartu { margin: 0; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 12px 0; }
+    .stat { background: var(--kartu); border: 1px solid var(--garis); border-radius: 12px; padding: 12px 14px; }
+    .stat small { color: var(--redup); display: block; }
+    .stat b { font-size: 22px; line-height: 1.3; }
+    .aksi { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .aksi input { width: auto; flex: 1 1 150px; margin: 0; padding: 7px 9px; }
+    .aksi button { padding: 7px 12px; }
+    .kecil { color: var(--redup); font-size: 13px; }
+    .kosong { color: var(--redup); text-align: center; padding: 18px 10px; }
     @media (max-width: 640px) {
       table { display: block; overflow-x: auto; white-space: nowrap; }
       .atas .isi { padding: 8px 12px; }

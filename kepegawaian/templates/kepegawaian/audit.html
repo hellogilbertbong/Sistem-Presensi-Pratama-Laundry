@@ -2,43 +2,55 @@
 {% block judul %}Audit Log - Pratama Laundry{% endblock %}
 {% block isi %}
 <div class="baris">
-  <h1>Audit Log</h1>
+  <div>
+    <h1>Audit Log</h1>
+    <span class="kecil">Jejak perubahan data penting. Hanya bisa dibaca, tidak dapat diubah atau dihapus.</span>
+  </div>
   <form method="post" action="{% url 'logout' %}">{% csrf_token %}
     <button type="submit">Keluar ({{ request.user.username }})</button>
   </form>
 </div>
 
 <form method="get" class="kartu">
-  <div class="baris" style="justify-content:flex-start">
-    <input type="text" name="aksi" value="{{ aksi }}" placeholder="Aksi (mis. SETUJUI)" style="width:200px">
-    <label>Dari</label><input type="date" name="dari" value="{{ dari }}" style="width:160px">
-    <label>Sampai</label><input type="date" name="sampai" value="{{ sampai }}" style="width:160px">
+  <div class="dua" style="gap:10px">
+    <div>
+      <label for="aksi">Aksi</label>
+      <input id="aksi" type="text" name="aksi" value="{{ aksi }}" placeholder="mis. SETUJUI">
+    </div>
+    <div>
+      <label for="dari">Dari tanggal</label>
+      <input id="dari" type="date" name="dari" value="{{ dari }}">
+    </div>
+    <div>
+      <label for="sampai">Sampai tanggal</label>
+      <input id="sampai" type="date" name="sampai" value="{{ sampai }}">
+    </div>
+  </div>
+  <div class="aksi">
     <button class="utama" type="submit">Filter</button>
     <a href="{% url 'audit' %}">Reset</a>
   </div>
 </form>
 
-<div style="overflow-x:auto">
 <table>
   <tr><th>Waktu</th><th>Pengguna</th><th>Aksi</th><th>Objek</th><th>Nilai lama</th><th>Nilai baru</th></tr>
   {% for a in halaman %}
     <tr>
       <td>{{ a.waktu|date:"d/m/Y H:i" }}</td>
       <td>{{ a.pengguna.username|default:"-" }}</td>
-      <td>{{ a.aksi }}</td>
+      <td><span class="badge">{{ a.aksi }}</span></td>
       <td>{{ a.objek }}</td>
       <td>{{ a.nilai_lama|default:"-" }}</td>
       <td>{{ a.nilai_baru|default:"-" }}</td>
     </tr>
   {% empty %}
-    <tr><td colspan="6">Tidak ada catatan.</td></tr>
+    <tr><td colspan="6" class="kosong">Tidak ada catatan.</td></tr>
   {% endfor %}
 </table>
-</div>
 
 <div class="baris" style="margin-top:10px">
-  <span>Halaman {{ halaman.number }} dari {{ halaman.paginator.num_pages }}</span>
-  <span>
+  <span class="kecil">Halaman {{ halaman.number }} dari {{ halaman.paginator.num_pages }}</span>
+  <span class="aksi">
     {% if halaman.has_previous %}<a href="?{% if filter_url %}{{ filter_url }}&{% endif %}hal={{ halaman.previous_page_number }}">&laquo; Sebelumnya</a>{% endif %}
     {% if halaman.has_next %}<a href="?{% if filter_url %}{{ filter_url }}&{% endif %}hal={{ halaman.next_page_number }}">Berikutnya &raquo;</a>{% endif %}
   </span>

@@ -2,27 +2,33 @@
 {% block judul %}Payroll - Pratama Laundry{% endblock %}
 {% block isi %}
 <div class="baris">
-  <h1>Payroll {{ bulan }}/{{ tahun }}</h1>
+  <div>
+    <h1>Payroll {{ bulan }}/{{ tahun }}</h1>
+    {% if payroll %}<span class="badge {{ payroll.status }}">{{ payroll.get_status_display }}</span>{% else %}<span class="badge">Belum dihitung</span>{% endif %}
+  </div>
   <form method="post" action="{% url 'logout' %}">{% csrf_token %}
     <button type="submit">Keluar ({{ request.user.username }})</button>
   </form>
 </div>
 
-<form method="get" class="baris" style="justify-content:flex-start">
-  <input type="number" name="bulan" min="1" max="12" value="{{ bulan }}" style="width:90px">
-  <input type="number" name="tahun" value="{{ tahun }}" style="width:110px">
+<form method="get" class="aksi" style="margin:12px 0">
+  <input type="number" name="bulan" min="1" max="12" value="{{ bulan }}" style="max-width:90px" aria-label="Bulan">
+  <input type="number" name="tahun" value="{{ tahun }}" style="max-width:110px" aria-label="Tahun">
   <button type="submit">Lihat periode</button>
 </form>
 
 {% if pemeriksaan %}
 <div class="kartu">
   <b>Pemeriksaan kelengkapan data</b>
-  <ul>
-    <li>Presensi Belum Lengkap: <b>{{ pemeriksaan.belum_lengkap }}</b></li>
-    <li>Pengajuan belum diverifikasi: <b>{{ pemeriksaan.pengajuan }}</b></li>
-    <li>Hari kerja tanpa capaian (karyawan berkomisi): <b>{{ pemeriksaan.tanpa_capaian }}</b></li>
-  </ul>
-  <form method="post" action="{% url 'payroll_aksi' %}" class="baris" style="justify-content:flex-start">
+  <div class="grid">
+    <div class="stat"><small>Presensi Belum Lengkap</small><b>{{ pemeriksaan.belum_lengkap }}</b>
+      {% if pemeriksaan.belum_lengkap %}<div><a href="{% url 'koreksi' %}?bulan={{ bulan }}&tahun={{ tahun }}">Koreksi</a></div>{% endif %}</div>
+    <div class="stat"><small>Pengajuan belum diverifikasi</small><b>{{ pemeriksaan.pengajuan }}</b>
+      {% if pemeriksaan.pengajuan %}<div><a href="{% url 'verifikasi' %}">Verifikasi</a></div>{% endif %}</div>
+    <div class="stat"><small>Hari kerja tanpa capaian</small><b>{{ pemeriksaan.tanpa_capaian }}</b>
+      {% if pemeriksaan.tanpa_capaian %}<div><a href="{% url 'capaian' %}">Input capaian</a></div>{% endif %}</div>
+  </div>
+  <form method="post" action="{% url 'payroll_aksi' %}" class="aksi">
     {% csrf_token %}
     <input type="hidden" name="bulan" value="{{ bulan }}">
     <input type="hidden" name="tahun" value="{{ tahun }}">
@@ -37,33 +43,38 @@
 {% endif %}
 
 {% if payroll %}
-  <p>Status: <span class="badge {{ payroll.status }}">{{ payroll.get_status_display }}</span> &middot; Total beban gaji: <b>Rp{{ payroll.total_beban_gaji|floatformat:"0g" }}</b></p>
+  <div class="grid">
+    <div class="stat"><small>Total beban gaji</small><b>Rp{{ payroll.total_beban_gaji|floatformat:"0g" }}</b></div>
+    <div class="stat"><small>Jumlah slip</small><b>{{ slip|length }}</b></div>
+    {% if payroll.tanggal_final %}<div class="stat"><small>Tanggal final</small><b>{{ payroll.tanggal_final|date:"d/m/Y" }}</b></div>{% endif %}
+  </div>
+
   {% if payroll.catatan_pengembalian and payroll.status == 'draft' %}
-    <p>Catatan Owner: {{ payroll.catatan_pengembalian }}</p>
+    <div class="pesan error">Dikembalikan Owner: {{ payroll.catatan_pengembalian }}</div>
   {% endif %}
 
-  <div class="tw" style="overflow-x:auto">
   <table>
     <tr><th>Karyawan</th><th>Jam kerja</th><th>Gaji dasar</th><th>Komisi</th><th>Lembur</th><th>Potongan</th><th>Gaji bersih</th><th></th></tr>
+    {% for s in slip %}
       <tr>
         <td>{{ s.karyawan.nama }}</td>
         <td>{{ s.jam_kerja }}</td>
         <td>Rp{{ s.gaji_dasar|floatformat:"0g" }}</td>
-        <td>Rp{{ s.total_komisi|floatformat:"0g" }} ({{ s.total_volume }})</td>
-        <td>Rp{{ s.upah_lembur|floatformat:"0g" }} ({{ s.jam_lembur }} jam)</td>
-        <td>-Rp{{ s.potongan_terlambat|floatformat:"0g" }} ({{ s.jumlah_terlambat }}x)</td>
+        <td>Rp{{ s.total_komisi|floatformat:"0g" }}<br><span class="kecil">{{ s.total_volume }} satuan</span></td>
+        <td>Rp{{ s.upah_lembur|floatformat:"0g" }}<br><span class="kecil">{{ s.jam_lembur }} jam</span></td>
+        <td>-Rp{{ s.potongan_terlambat|floatformat:"0g" }}<br><span class="kecil">{{ s.jumlah_terlambat }}x terlambat</span></td>
         <td><b>Rp{{ s.gaji_bersih|floatformat:"0g" }}</b></td>
         <td>{% if payroll.status == 'final' %}<a href="{% url 'slip_unduh' s.pk %}">PDF</a>{% endif %}</td>
       </tr>
     {% empty %}
-      <tr><td colspan="8">Belum ada slip.</td></tr>
+      <tr><td colspan="8" class="kosong">Belum ada slip. Klik Hitung Payroll.</td></tr>
     {% endfor %}
   </table>
-  </div>
 
   {% if user.peran == 'owner' and payroll.status == 'menunggu_verifikasi' %}
-  <div class="kartu">
-    <form method="post" action="{% url 'payroll_aksi' %}">
+  <div class="kartu" style="margin-top:16px">
+    <b>Keputusan Owner</b>
+    <form method="post" action="{% url 'payroll_aksi' %}" class="aksi" style="margin-top:6px">
       {% csrf_token %}
       <input type="hidden" name="bulan" value="{{ bulan }}">
       <input type="hidden" name="tahun" value="{{ tahun }}">
@@ -75,17 +86,18 @@
   {% endif %}
 
   {% if user.peran == 'owner' and payroll.status == 'final' %}
-  <div class="kartu">
-    <form method="post" action="{% url 'payroll_aksi' %}">
+  <div class="kartu" style="margin-top:16px">
+    <b>Buka kembali payroll Final</b>
+    <form method="post" action="{% url 'payroll_aksi' %}" class="aksi" style="margin-top:6px">
       {% csrf_token %}
       <input type="hidden" name="bulan" value="{{ bulan }}">
       <input type="hidden" name="tahun" value="{{ tahun }}">
-      <input type="text" name="catatan" placeholder="Alasan membuka kembali (wajib)">
-      <button type="submit" name="aksi" value="buka_kembali">Buka Kembali (kembali ke Draft)</button>
+      <input type="text" name="catatan" placeholder="Alasan (wajib)">
+      <button type="submit" name="aksi" value="buka_kembali">Buka kembali (jadi Draft)</button>
     </form>
   </div>
   {% endif %}
 {% else %}
-  <p>Payroll periode ini belum dihitung.</p>
+  <div class="kartu kosong">Payroll periode ini belum dihitung.</div>
 {% endif %}
 {% endblock %}

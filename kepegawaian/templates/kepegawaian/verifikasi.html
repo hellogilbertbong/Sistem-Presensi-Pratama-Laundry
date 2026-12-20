@@ -2,23 +2,26 @@
 {% block judul %}Verifikasi - Pratama Laundry{% endblock %}
 {% block isi %}
 <div class="baris">
-  <h1>Verifikasi</h1>
+  <div>
+    <h1>Verifikasi</h1>
+    <span class="kecil">Pengajuan yang menunggu keputusan Manajer. Penolakan wajib beralasan.</span>
+  </div>
   <form method="post" action="{% url 'logout' %}">{% csrf_token %}
     <button type="submit">Keluar ({{ request.user.username }})</button>
   </form>
 </div>
 
-<h2>Izin, Sakit, Cuti</h2>
+<h2>Izin, Sakit, dan Cuti <span class="badge diajukan">{{ daftar|length }}</span></h2>
 <table>
   <tr><th>Karyawan</th><th>Jenis</th><th>Tanggal</th><th>Alasan</th><th>Keputusan</th></tr>
   {% for p in daftar %}
     <tr>
       <td>{{ p.karyawan.nama }}</td>
-      <td>{{ p.get_jenis_display }}</td>
-      <td>{{ p.tanggal_mulai|date:"d/m/Y" }}{% if p.jumlah_hari > 1 %} - {{ p.tanggal_selesai|date:"d/m/Y" }}{% endif %}</td>
+      <td><span class="badge {{ p.jenis }}">{{ p.get_jenis_display }}</span></td>
+      <td>{{ p.tanggal_mulai|date:"d/m/Y" }}{% if p.jumlah_hari > 1 %} - {{ p.tanggal_selesai|date:"d/m/Y" }} ({{ p.jumlah_hari }} hari){% endif %}</td>
       <td>{{ p.alasan }}</td>
       <td>
-        <form method="post" action="{% url 'keputusan' p.pk %}">
+        <form method="post" action="{% url 'keputusan' p.pk %}" class="aksi">
           {% csrf_token %}
           <input type="text" name="catatan" placeholder="Catatan (wajib bila ditolak)">
           <button class="utama" type="submit" name="keputusan" value="setujui">Setujui</button>
@@ -27,11 +30,11 @@
       </td>
     </tr>
   {% empty %}
-    <tr><td colspan="5">Tidak ada pengajuan yang menunggu.</td></tr>
+    <tr><td colspan="5" class="kosong">Tidak ada pengajuan yang menunggu.</td></tr>
   {% endfor %}
 </table>
 
-<h2>Lembur</h2>
+<h2>Lembur <span class="badge diajukan">{{ daftar_lembur|length }}</span></h2>
 <table>
   <tr><th>Karyawan</th><th>Tanggal</th><th>Jam</th><th>Alasan</th><th>Keputusan</th></tr>
   {% for l in daftar_lembur %}
@@ -41,7 +44,7 @@
       <td>{{ l.jam_mulai|time:"H:i" }} - {{ l.jam_selesai|time:"H:i" }} ({{ l.durasi_jam }} jam)</td>
       <td>{{ l.alasan }}</td>
       <td>
-        <form method="post" action="{% url 'keputusan_lembur' l.pk %}">
+        <form method="post" action="{% url 'keputusan_lembur' l.pk %}" class="aksi">
           {% csrf_token %}
           <input type="text" name="catatan" placeholder="Catatan (wajib bila ditolak)">
           <button class="utama" type="submit" name="keputusan" value="setujui">Setujui</button>
@@ -50,7 +53,7 @@
       </td>
     </tr>
   {% empty %}
-    <tr><td colspan="5">Tidak ada lembur yang menunggu.</td></tr>
+    <tr><td colspan="5" class="kosong">Tidak ada lembur yang menunggu.</td></tr>
   {% endfor %}
 </table>
 {% endblock %}

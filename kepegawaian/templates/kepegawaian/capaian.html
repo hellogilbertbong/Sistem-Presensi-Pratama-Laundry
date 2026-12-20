@@ -2,28 +2,42 @@
 {% block judul %}Capaian - Pratama Laundry{% endblock %}
 {% block isi %}
 <div class="baris">
-  <h1>Capaian Kerja</h1>
+  <div>
+    <h1>Capaian Kerja</h1>
+    <span class="kecil">Volume harian karyawan berkomisi. Input ulang di tanggal yang sama menimpa nilai lama.</span>
+  </div>
   <form method="post" action="{% url 'logout' %}">{% csrf_token %}
     <button type="submit">Keluar ({{ request.user.username }})</button>
   </form>
 </div>
 
 <div class="kartu">
+  <b>Input capaian</b>
   <form method="post">
     {% csrf_token %}
-    <label>Karyawan</label>
-    <select name="karyawan" style="padding:8px; margin:4px 0 10px; width:100%">
-      {% for k in karyawan_list %}<option value="{{ k.pk }}">{{ k.nama }} ({{ k.nip }})</option>{% endfor %}
-    </select>
-    <label>Tanggal</label>
-    <input type="date" name="tanggal" required>
-    <label>Volume</label>
-    <input type="number" step="0.01" min="0.01" name="volume" required>
-    <label>Satuan</label>
-    <select name="satuan" style="padding:8px; margin:4px 0 10px; width:100%">
-      {% for nilai, nama in satuan_pilihan %}<option value="{{ nilai }}">{{ nama }}</option>{% endfor %}
-    </select>
-    <button class="utama" type="submit">Simpan</button>
+    <div class="dua" style="gap:10px">
+      <div>
+        <label for="kar">Karyawan</label>
+        <select id="kar" name="karyawan">
+          {% for k in karyawan_list %}<option value="{{ k.pk }}">{{ k.nama }} ({{ k.nip }})</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="tgl">Tanggal</label>
+        <input id="tgl" type="date" name="tanggal" required>
+      </div>
+      <div>
+        <label for="vol">Volume</label>
+        <input id="vol" type="number" step="0.01" min="0.01" name="volume" required>
+      </div>
+      <div>
+        <label for="sat">Satuan</label>
+        <select id="sat" name="satuan">
+          {% for nilai, nama in satuan_pilihan %}<option value="{{ nilai }}">{{ nama }}</option>{% endfor %}
+        </select>
+      </div>
+    </div>
+    <button class="utama" type="submit">Simpan capaian</button>
   </form>
 </div>
 
@@ -31,9 +45,13 @@
 <table>
   <tr><th>Tanggal</th><th>Karyawan</th><th>Volume</th></tr>
   {% for c in daftar %}
-    <tr><td>{{ c.tanggal|date:"d/m/Y" }}</td><td>{{ c.karyawan.nama }}</td><td>{{ c.volume }} {{ c.satuan }}</td></tr>
+    <tr>
+      <td>{{ c.tanggal|date:"d/m/Y" }}</td>
+      <td>{{ c.karyawan.nama }}</td>
+      <td>{{ c.volume }} {{ c.satuan }}</td>
+    </tr>
   {% empty %}
-    <tr><td colspan="3">Belum ada capaian.</td></tr>
+    <tr><td colspan="3" class="kosong">Belum ada capaian.</td></tr>
   {% endfor %}
 </table>
 {% endblock %}
