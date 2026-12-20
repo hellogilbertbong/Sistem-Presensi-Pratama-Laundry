@@ -1,6 +1,12 @@
 from datetime import date, time, timedelta
 from decimal import Decimal, InvalidOperation
 from functools import wraps
+import json
+import base64
+import binascii
+from io import BytesIO
+
+from django.core.files.base import ContentFile
 
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
@@ -9,7 +15,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.http import HttpResponse
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -17,7 +23,7 @@ from django.views.decorators.http import require_POST
 
 from .models import (AuditLog, CapaianKerja, JadwalShift, JenisPengajuan, Karyawan, Lembur,
                      Payroll, Peran, PengajuanIzin, Pengguna, Presensi, Satuan, Shift,
-                     SlipGaji, StatusKerja)
+                     SlipGaji, StatusKerja, WajahTerdaftar, validasi_deskriptor)
 PESAN_GAGAL = 'Username atau password salah.'
 
 
@@ -59,6 +65,9 @@ def logout_view(request):
 @login_required
 def presensi_view(request):
     Presensi.tandai_kedaluwarsa()
+    if request.user.peran == Peran.KIOSK:
+        return redirect('kiosk')
+    
     if request.user.peran == Peran.MANAJER:
         return redirect('dashboard')
     
@@ -79,6 +88,33 @@ def presensi_view(request):
     return render(request, 'kepegawaian/presensi.html', konteks)
 
 
+MAKS_FOTO_BYTE = 1_000_000
+
+
+def _foto_dari_form(request, nip, jenis):
+    """Foto selfie dari kamera (data URL JPEG). Melempar ValueError bila tidak valid."""
+    data_url = request.POST.get('foto_data', '')
+    awalan = 'data:image/jpeg;base64,'
+    if not data_url.startswith(awalan):
+        raise ValueError('Foto wajib diambil lewat kamera.')
+    try:
+        mentah = base64.b64decode(data_url[len(awalan):], validate=True)
+    except (binascii.Error, ValueError):
+        raise ValueError('Foto tidak valid.')
+    if not mentah or len(mentah) > MAKS_FOTO_BYTE:
+        raise ValueError('Ukuran foto tidak valid (maksimal 1 MB).')
+    try:
+        from PIL import Image
+        gambar = Image.open(BytesIO(mentah))
+        if gambar.format != 'JPEG':
+            raise ValueError
+        gambar.verify()
+    except Exception:
+        raise ValueError('Berkas foto bukan gambar JPEG yang valid.')
+    cap = timezone.localtime().strftime('%Y%m%d%H%M%S')
+    return ContentFile(mentah, name=f'{nip}_{cap}_{jenis}.jpg')
+
+
 @login_required
 @require_POST
 def catat_masuk(request):
@@ -93,6 +129,7 @@ def catat_masuk(request):
     presensi = (Presensi.objects.filter(karyawan=karyawan, tanggal=sekarang.date()).first()
                 or Presensi(karyawan=karyawan, tanggal=sekarang.date(), jadwal=jadwal))
     try:
+        presensi.foto_masuk = _foto_dari_form(request, karyawan.nip, 'masuk')
         presensi.catat_masuk(sekarang.time().replace(second=0, microsecond=0),
                              jadwal.shift.jam_mulai)
     except ValueError as galat:
@@ -117,6 +154,7 @@ def catat_pulang(request):
         messages.error(request, 'Belum ada presensi masuk hari ini.')
         return redirect('presensi')
     try:
+        presensi.foto_pulang = _foto_dari_form(request, karyawan.nip, 'pulang')
         presensi.catat_pulang(sekarang.time().replace(second=0, microsecond=0))
     except ValueError as galat:
         messages.error(request, str(galat))
@@ -125,6 +163,23 @@ def catat_pulang(request):
         menit = presensi.durasi_kerja_menit % 60
         messages.success(request, f'Presensi pulang tercatat. Durasi kerja {jam} jam {menit} menit.')
     return redirect('presensi')
+
+
+@login_required
+def foto_presensi(request, pk, jenis):
+    if request.user.peran == Peran.KIOSK:
+        raise Http404
+    """Foto hanya untuk pemiliknya, Manajer, dan Owner."""
+    if jenis not in ('masuk', 'pulang'):
+        raise Http404
+    qs = Presensi.objects.select_related('karyawan')
+    if request.user.peran == Peran.KARYAWAN:
+        qs = qs.filter(karyawan__pengguna=request.user)
+    p = get_object_or_404(qs, pk=pk)
+    berkas = p.foto_masuk if jenis == 'masuk' else p.foto_pulang
+    if not berkas:
+        raise Http404
+    return FileResponse(berkas.open('rb'), content_type='image/jpeg')
 
 def _tanggal(teks):
     try:
@@ -684,6 +739,8 @@ def karyawan_reset_sandi(request, pk):
 
 @login_required
 def slip_unduh(request, pk):
+    if request.user.peran == Peran.KIOSK:
+        raise Http404
     """Unduh slip PDF. Karyawan hanya slip miliknya; slip hanya untuk payroll Final."""
     qs = SlipGaji.objects.select_related('payroll', 'karyawan').filter(payroll__status='final')
     if request.user.peran == Peran.KARYAWAN:
@@ -698,3 +755,132 @@ def slip_unduh(request, pk):
     respons['Content-Disposition'] = (
         f'attachment; filename="slip-gaji-{slip.payroll.tahun}-{slip.payroll.bulan:02d}-{slip.karyawan.nip}.pdf"')
     return respons
+
+@peran_wajib(Peran.KARYAWAN)
+def presensi_kamera_view(request, jenis):
+    """Halaman absen masuk atau pulang dengan deteksi wajah otomatis."""
+    if jenis not in ('masuk', 'pulang'):
+        raise Http404
+    karyawan = getattr(request.user, 'karyawan', None)
+    if karyawan is None:
+        return redirect('presensi')
+    hari_ini = timezone.localtime().date()
+    jadwal = JadwalShift.cari_jadwal(karyawan, hari_ini)
+    presensi = Presensi.objects.filter(karyawan=karyawan, tanggal=hari_ini).first()
+    alasan = ''
+    if jenis == 'masuk':
+        if jadwal is None:
+            alasan = 'Tidak ada jadwal terbit hari ini, hubungi Manajer.'
+        elif presensi and presensi.jam_masuk:
+            alasan = 'Presensi masuk hari ini sudah tercatat.'
+    else:
+        if presensi is None or not presensi.jam_masuk:
+            alasan = 'Belum ada presensi masuk hari ini.'
+        elif presensi.jam_pulang:
+            alasan = 'Presensi pulang hari ini sudah tercatat.'
+    return render(request, 'kepegawaian/presensi_kamera.html', {
+        'jenis': jenis, 'karyawan': karyawan, 'jadwal': jadwal,
+        'boleh': not alasan, 'alasan': alasan,
+    })
+
+def _catat_presensi(request, karyawan, jenis):
+    """Catat presensi masuk atau pulang untuk karyawan hasil pengenalan wajah."""
+    sekarang = timezone.localtime()
+    foto = _foto_dari_form(request, karyawan.nip, jenis)
+    presensi = Presensi.objects.filter(karyawan=karyawan, tanggal=sekarang.date()).first()
+    jam = sekarang.time().replace(second=0, microsecond=0)
+    if jenis == 'masuk':
+        jadwal = JadwalShift.cari_jadwal(karyawan, sekarang.date())
+        if jadwal is None:
+            raise ValueError('tidak ada jadwal terbit hari ini.')
+        presensi = presensi or Presensi(karyawan=karyawan, tanggal=sekarang.date(), jadwal=jadwal)
+        presensi.foto_masuk = foto
+        presensi.catat_masuk(jam, jadwal.shift.jam_mulai)
+    else:
+        if presensi is None:
+            raise ValueError('belum ada presensi masuk hari ini.')
+        presensi.foto_pulang = foto
+        presensi.catat_pulang(jam)
+    return presensi
+
+
+@peran_wajib(Peran.KIOSK)
+def kiosk_view(request):
+    return render(request, 'kepegawaian/kiosk.html')
+
+
+@peran_wajib(Peran.KIOSK)
+def kiosk_kamera_view(request, jenis):
+    if jenis not in ('masuk', 'pulang'):
+        raise Http404
+    terdaftar = (WajahTerdaftar.objects.filter(karyawan__status_aktif=True)
+                 .values('karyawan').distinct().count())
+    return render(request, 'kepegawaian/kiosk_kamera.html',
+                  {'jenis': jenis, 'jumlah_terdaftar': terdaftar})
+
+
+@peran_wajib(Peran.KIOSK)
+@require_POST
+def kiosk_proses(request, jenis):
+    if jenis not in ('masuk', 'pulang'):
+        raise Http404
+    karyawan = None
+    try:
+        try:
+            deskriptor = validasi_deskriptor(json.loads(request.POST.get('descriptor', '')))
+        except json.JSONDecodeError:
+            raise ValueError('Data wajah tidak valid.')
+        karyawan, jarak = WajahTerdaftar.kenali(deskriptor)
+        with transaction.atomic():
+            p = _catat_presensi(request, karyawan, jenis)
+            AuditLog.catat(request.user, f'PRESENSI_KIOSK_{jenis.upper()}', karyawan.nip, '',
+                           f'{p.get_status_kehadiran_display()} (jarak wajah {jarak:.3f})')
+    except ValueError as galat:
+        awalan = f'{karyawan.nama}: ' if karyawan else ''
+        return JsonResponse({'ok': False, 'pesan': awalan + str(galat)})
+    if jenis == 'masuk':
+        pesan = f'Masuk {p.jam_masuk:%H:%M}. ' + (
+            f'Terlambat {p.menit_terlambat} menit.' if p.menit_terlambat else 'Hadir tepat waktu.')
+    else:
+        pesan = (f'Pulang {p.jam_pulang:%H:%M}. '
+                 f'Durasi kerja {p.durasi_kerja_menit // 60} jam {p.durasi_kerja_menit % 60} menit.')
+    return JsonResponse({'ok': True, 'nama': karyawan.nama, 'pesan': pesan})
+
+
+@peran_wajib(Peran.MANAJER)
+def wajah_view(request, pk):
+    k = get_object_or_404(Karyawan, pk=pk)
+    if request.method == 'POST':
+        try:
+            with transaction.atomic():
+                if request.POST.get('aksi') == 'hapus':
+                    n = k.wajah.count()
+                    k.wajah.all().delete()
+                    AuditLog.catat(request.user, 'HAPUS_WAJAH', k.nip, f'{n} sampel', '')
+                    pesan = 'Data wajah dihapus.'
+                else:
+                    if request.POST.get('persetujuan') != '1':
+                        raise ValueError('Persetujuan karyawan wajib dicentang.')
+                    try:
+                        daftar = json.loads(request.POST.get('descriptors', '[]'))
+                    except json.JSONDecodeError:
+                        raise ValueError('Data sampel tidak valid.')
+                    if not isinstance(daftar, list) or not 3 <= len(daftar) <= 10:
+                        raise ValueError('Ambil 3 sampai 10 sampel wajah.')
+                    nilai = [validasi_deskriptor(d) for d in daftar]
+                    for d in nilai:
+                        lain = WajahTerdaftar.mirip_karyawan_lain(d, k)
+                        if lain:
+                            raise ValueError(f'Wajah ini sangat mirip dengan {lain.nama}. '
+                                             'Satu orang tidak boleh terdaftar dua kali.')
+                    k.wajah.all().delete()
+                    WajahTerdaftar.objects.bulk_create(
+                        [WajahTerdaftar(karyawan=k, descriptor=d, dibuat_oleh=request.user) for d in nilai])
+                    AuditLog.catat(request.user, 'DAFTAR_WAJAH', k.nip, '', f'{len(nilai)} sampel')
+                    pesan = f'{len(nilai)} sampel wajah tersimpan.'
+        except ValueError as galat:
+            messages.error(request, str(galat))
+        else:
+            messages.success(request, pesan)
+        return redirect('wajah', pk=pk)
+    return render(request, 'kepegawaian/wajah.html', {'k': k, 'jumlah': k.wajah.count()})

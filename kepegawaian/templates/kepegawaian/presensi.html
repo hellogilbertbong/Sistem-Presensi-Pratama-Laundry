@@ -1,21 +1,46 @@
 {% extends 'kepegawaian/base.html' %}
 {% block judul %}Presensi - Pratama Laundry{% endblock %}
+{% block pesan %}
+  {% for pesan in messages %}
+    {% if pesan.tags != 'success' %}<div class="pesan {{ pesan.tags }}">{{ pesan }}</div>{% endif %}
+  {% endfor %}
+{% endblock %}
 {% block isi %}
 <style>
   .jam { font-size: 44px; font-weight: 700; letter-spacing: .02em; line-height: 1.1; }
   .tgl { color: var(--redup); margin-bottom: 4px; }
-  .badge { display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 13px;
-           font-weight: 600; border: 1px solid var(--garis); }
-  .badge.hadir { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
-  .badge.terlambat, .badge.belum_lengkap { background: var(--err-bg); color: var(--err); border-color: transparent; }
-  .badge.izin, .badge.sakit, .badge.cuti { background: rgba(31,95,191,.12); color: var(--aksen); border-color: transparent; }
   .tombol { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
-  .tombol button { padding: 16px 10px; font-size: 17px; width: 100%; }
-  .tombol button:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-besar { display: block; text-align: center; padding: 18px 10px; font-size: 17px; font-weight: 600;
+               border-radius: 10px; border: 1px solid var(--garis); text-decoration: none; color: var(--teks);
+               background: var(--kartu); }
+  .btn-besar.utama { background: var(--aksen); color: var(--aksen-teks); border-color: var(--aksen); }
+  .btn-besar.mati { opacity: .45; cursor: not-allowed; }
   .info { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0 0; }
   .info div { flex: 1 1 120px; background: var(--bg); border-radius: 10px; padding: 8px 12px; }
   .info small { display: block; color: var(--redup); font-size: 12px; }
   .peringatan { color: var(--err); font-weight: 500; }
+  .modal-latar { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: flex;
+                 align-items: center; justify-content: center; padding: 16px; z-index: 50;
+                 animation: muncul .2s ease-out; }
+  .modal-kotak { background: var(--kartu); color: var(--teks); border-radius: 16px;
+                 padding: 24px 22px; max-width: 360px; width: 100%; text-align: center;
+                 box-shadow: 0 10px 40px rgba(0,0,0,.3);
+                 animation: naik .35s cubic-bezier(.2,1.2,.3,1); }
+  .modal-kotak h2 { margin: 10px 0 4px; }
+  .modal-kotak p { margin: 4px 0; }
+  .modal-kotak button { margin-top: 14px; width: 100%; }
+  .centang { width: 84px; height: 84px; }
+  .centang-lingkar { stroke: var(--ok); stroke-width: 3; stroke-dasharray: 151; stroke-dashoffset: 151;
+                     animation: gambar .6s ease-out .1s forwards; }
+  .centang-tanda { stroke: var(--ok); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round;
+                   stroke-dasharray: 40; stroke-dashoffset: 40; animation: gambar .4s ease-out .6s forwards; }
+  @keyframes gambar { to { stroke-dashoffset: 0; } }
+  @keyframes muncul { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes naik { from { transform: translateY(24px) scale(.9); opacity: 0; } to { transform: none; opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) {
+    .modal-latar, .modal-kotak { animation: none; }
+    .centang-lingkar, .centang-tanda { animation: none; stroke-dashoffset: 0; }
+  }
 </style>
 
 <div class="baris">
@@ -36,7 +61,7 @@
       </div>
       <div style="text-align:right">
         <div class="jam" id="jam">--:--:--</div>
-        <small style="color:var(--redup)">Jam perangkat, pencatatan memakai jam server</small>
+        <small style="color:var(--redup)">Pencatatan memakai jam server</small>
       </div>
     </div>
 
@@ -62,20 +87,23 @@
     </div>
 
     <div class="tombol">
-      <form method="post" action="{% url 'catat_masuk' %}">{% csrf_token %}
-        <button class="utama" type="submit"
-          {% if not jadwal or presensi.jam_masuk %}disabled{% endif %}>Presensi Masuk</button>
-      </form>
-      <form method="post" action="{% url 'catat_pulang' %}">{% csrf_token %}
-        <button type="submit"
-          {% if not presensi.jam_masuk or presensi.jam_pulang %}disabled{% endif %}>Presensi Pulang</button>
-      </form>
+      {% if jadwal and not presensi.jam_masuk %}
+        <a class="btn-besar utama" href="{% url 'presensi_kamera' 'masuk' %}">Absen Masuk</a>
+      {% else %}
+        <span class="btn-besar mati">Absen Masuk</span>
+      {% endif %}
+      {% if presensi.jam_masuk and not presensi.jam_pulang %}
+        <a class="btn-besar" href="{% url 'presensi_kamera' 'pulang' %}">Absen Pulang</a>
+      {% else %}
+        <span class="btn-besar mati">Absen Pulang</span>
+      {% endif %}
     </div>
+    <p class="kecil" style="margin:10px 0 0">Kamera menyala di halaman absen. Presensi tercatat otomatis saat wajah terdeteksi.</p>
   </div>
 
   <h2>Riwayat</h2>
   <table>
-    <tr><th>Tanggal</th><th>Masuk</th><th>Pulang</th><th>Status</th><th>Telat (menit)</th></tr>
+    <tr><th>Tanggal</th><th>Masuk</th><th>Pulang</th><th>Status</th><th>Telat (menit)</th><th>Foto</th></tr>
     {% for r in riwayat %}
       <tr>
         <td>{{ r.tanggal|date:"d/m/Y" }}</td>
@@ -83,9 +111,13 @@
         <td>{{ r.jam_pulang|time:"H:i"|default:"-" }}</td>
         <td>{% if r.status_kehadiran %}<span class="badge {{ r.status_kehadiran }}">{{ r.get_status_kehadiran_display }}</span>{% else %}-{% endif %}</td>
         <td>{{ r.menit_terlambat }}</td>
+        <td>
+          {% if r.foto_masuk %}<a href="{% url 'foto_presensi' r.pk 'masuk' %}" target="_blank">Masuk</a>{% endif %}
+          {% if r.foto_pulang %}<a href="{% url 'foto_presensi' r.pk 'pulang' %}" target="_blank">Pulang</a>{% endif %}
+        </td>
       </tr>
     {% empty %}
-      <tr><td colspan="5">Belum ada data.</td></tr>
+      <tr><td colspan="6" class="kosong">Belum ada data.</td></tr>
     {% endfor %}
   </table>
 
@@ -97,4 +129,33 @@
     tik(); setInterval(tik, 1000);
   </script>
 {% endif %}
+
+{% for pesan in messages %}{% if pesan.tags == 'success' %}
+<div class="modal-latar" id="modalSukses" role="dialog" aria-modal="true" aria-labelledby="judulSukses">
+  <div class="modal-kotak">
+    <svg class="centang" viewBox="0 0 52 52" aria-hidden="true">
+      <circle class="centang-lingkar" cx="26" cy="26" r="24" fill="none"/>
+      <path class="centang-tanda" fill="none" d="M14 27l8 8 16-17"/>
+    </svg>
+    <h2 id="judulSukses">{% if 'pulang' in pesan.message %}Presensi pulang berhasil{% else %}Presensi masuk berhasil{% endif %}</h2>
+    <p>Terima kasih, {{ karyawan.nama }}!</p>
+    <p class="kecil">{{ pesan.message }}</p>
+    <button class="utama" type="button" id="tutupSukses">Tutup</button>
+  </div>
+</div>
+<script>
+  (function () {
+    var m = document.getElementById('modalSukses');
+    if (!m) return;
+    var esc = function (e) { if (e.key === 'Escape') tutup(); };
+    var tutup = function () { m.remove(); document.removeEventListener('keydown', esc); };
+    var tombol = document.getElementById('tutupSukses');
+    tombol.addEventListener('click', tutup);
+    m.addEventListener('click', function (e) { if (e.target === m) tutup(); });
+    document.addEventListener('keydown', esc);
+    tombol.focus();
+    setTimeout(tutup, 6000);
+  })();
+</script>
+{% endif %}{% endfor %}
 {% endblock %}

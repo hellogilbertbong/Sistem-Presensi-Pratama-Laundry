@@ -28,4 +28,10 @@ urlpatterns = [
     path('karyawan/<int:pk>/nonaktifkan/', views.karyawan_nonaktif, name='karyawan_nonaktif'),
     path('karyawan/<int:pk>/reset-sandi/', views.karyawan_reset_sandi, name='karyawan_reset_sandi'),
     path('slip/<int:pk>/pdf/', views.slip_unduh, name='slip_unduh'),
+    path('presensi/<int:pk>/foto/<str:jenis>/', views.foto_presensi, name='foto_presensi'),
+    path('absen/<str:jenis>/', views.presensi_kamera_view, name='presensi_kamera'),
+    path('kiosk/', views.kiosk_view, name='kiosk'),
+    path('kiosk/<str:jenis>/', views.kiosk_kamera_view, name='kiosk_kamera'),
+    path('kiosk/<str:jenis>/proses/', views.kiosk_proses, name='kiosk_proses'),
+    path('karyawan/<int:pk>/wajah/', views.wajah_view, name='wajah'),
 ]

@@ -1,4 +1,5 @@
 from datetime import timedelta
+import math
 
 from django.contrib.auth.models import AbstractUser
 from decimal import Decimal
@@ -17,6 +18,7 @@ class Peran(models.TextChoices):
     OWNER = 'owner', 'Owner'
     MANAJER = 'manajer', 'Manajer'
     KARYAWAN = 'karyawan', 'Karyawan'
+    KIOSK = 'kiosk', 'Perangkat Kiosk'
 
 
 class StatusKerja(models.TextChoices):
@@ -237,6 +239,8 @@ class Presensi(models.Model):
                                         blank=True)
     menit_terlambat = models.PositiveIntegerField(default=0)
     durasi_kerja_menit = models.PositiveIntegerField(default=0)
+    foto_masuk = models.ImageField(upload_to='presensi/%Y/%m/', blank=True)
+    foto_pulang = models.ImageField(upload_to='presensi/%Y/%m/', blank=True)
 
     class Meta:
         ordering = ['-tanggal', 'karyawan']
@@ -769,3 +773,67 @@ class SlipGaji(models.Model):
             Paragraph('Dokumen ini dibuat otomatis oleh sistem.', gaya['Italic']),
         ])
         return buf.getvalue()
+
+# ---- Pengenalan wajah untuk perangkat bersama ----
+AMBANG_JARAK = 0.5        # makin kecil makin ketat; sesuaikan setelah uji coba
+SELISIH_MINIMAL = 0.05    # kandidat kedua harus lebih jauh dari kandidat pertama
+UKURAN_DESKRIPTOR = 128
+
+
+def validasi_deskriptor(data):
+    """Pastikan data berupa 128 angka hingga; mengembalikan list float."""
+    if not isinstance(data, list) or len(data) != UKURAN_DESKRIPTOR:
+        raise ValueError('Data wajah tidak valid.')
+    try:
+        nilai = [float(x) for x in data]
+    except (TypeError, ValueError):
+        raise ValueError('Data wajah tidak valid.')
+    if not all(math.isfinite(x) for x in nilai):
+        raise ValueError('Data wajah tidak valid.')
+    return nilai
+
+
+class WajahTerdaftar(models.Model):
+    """Ciri wajah (128 angka), bukan foto. Satu karyawan punya beberapa sampel."""
+    karyawan = models.ForeignKey(Karyawan, on_delete=models.CASCADE, related_name='wajah')
+    descriptor = models.JSONField()
+    dibuat = models.DateTimeField(auto_now_add=True)
+    dibuat_oleh = models.ForeignKey(Pengguna, null=True, on_delete=models.SET_NULL, related_name='+')
+
+    def __str__(self):
+        return f'Wajah {self.karyawan.nama} ({self.dibuat:%d/%m/%Y})'
+
+    @classmethod
+    def _jarak_terdekat(cls, deskriptor, queryset):
+        """Dict karyawan_id -> (jarak terkecil, karyawan)."""
+        terbaik = {}
+        for w in queryset.select_related('karyawan'):
+            try:
+                j = math.dist(deskriptor, w.descriptor)
+            except (TypeError, ValueError):
+                continue
+            if w.karyawan_id not in terbaik or j < terbaik[w.karyawan_id][0]:
+                terbaik[w.karyawan_id] = (j, w.karyawan)
+        return terbaik
+
+    @classmethod
+    def kenali(cls, deskriptor):
+        terbaik = cls._jarak_terdekat(deskriptor, cls.objects.filter(karyawan__status_aktif=True))
+        if not terbaik:
+            raise ValueError('Belum ada wajah karyawan yang terdaftar.')
+        urut = sorted(terbaik.values(), key=lambda x: x[0])
+        jarak, karyawan = urut[0]
+        if jarak > AMBANG_JARAK:
+            raise ValueError('Wajah tidak dikenali.')
+        if len(urut) > 1 and urut[1][0] - jarak < SELISIH_MINIMAL:
+            raise ValueError('Wajah ambigu. Coba lagi dari jarak lebih dekat dan tempat lebih terang.')
+        return karyawan, jarak
+
+    @classmethod
+    def mirip_karyawan_lain(cls, deskriptor, karyawan):
+        """Cegah satu orang terdaftar di dua karyawan."""
+        terbaik = cls._jarak_terdekat(deskriptor, cls.objects.exclude(karyawan=karyawan))
+        for jarak, lain in terbaik.values():
+            if jarak <= AMBANG_JARAK:
+                return lain
+        return None

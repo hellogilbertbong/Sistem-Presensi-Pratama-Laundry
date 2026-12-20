@@ -1,0 +1,127 @@
+{% extends 'kepegawaian/base.html' %}
+{% block judul %}Daftar Wajah - Pratama Laundry{% endblock %}
+{% block isi %}
+<style>
+  .kotak-kamera { max-width: 360px; margin: 0 auto; }
+  #kamera { width: 100%; border-radius: 14px; background: #000; transform: scaleX(-1); display: block; }
+</style>
+
+<div class="baris">
+  <h1>Wajah: {{ k.nama }} ({{ k.nip }})</h1>
+  <a href="{% url 'karyawan' %}">&laquo; Kembali</a>
+</div>
+
+<div class="kartu">
+  <p style="margin:0">Sampel tersimpan: <b>{{ jumlah }}</b></p>
+  <p class="kecil" style="margin:4px 0 0">
+    Yang disimpan adalah ciri wajah berupa angka, bukan foto. Mendaftar ulang menimpa sampel lama.
+  </p>
+  {% if jumlah %}
+    <form method="post" style="margin-top:8px" onsubmit="return confirm('Hapus semua data wajah karyawan ini?')">
+      {% csrf_token %}<input type="hidden" name="aksi" value="hapus">
+      <button type="submit">Hapus data wajah</button>
+    </form>
+  {% endif %}
+</div>
+
+<div class="kartu">
+  <b>Ambil sampel baru</b>
+  <p class="kecil" style="margin:2px 0 8px">
+    Ambil 3 sampai 10 sampel dengan variasi: menghadap lurus, sedikit menoleh kiri dan kanan, dengan dan tanpa
+    kacamata bila biasa dipakai. Cahaya harus cukup dan hanya satu orang di depan kamera.
+  </p>
+  <div class="kotak-kamera"><video id="kamera" autoplay playsinline muted></video></div>
+  <p class="status" id="status" style="text-align:center; font-weight:600">Menyalakan kamera...</p>
+  <div style="text-align:center">
+    <button type="button" id="ambil" disabled>Ambil sampel</button>
+    <span id="hitung" style="margin-left:10px">0 sampel</span>
+  </div>
+
+  <form method="post" id="form" style="margin-top:12px">
+    {% csrf_token %}
+    <input type="hidden" name="descriptors" id="descriptors">
+    <label style="display:flex; gap:8px; align-items:flex-start; color:var(--teks)">
+      <input type="checkbox" name="persetujuan" value="1" style="width:auto; margin-top:4px" required>
+      Karyawan sudah diberi tahu dan menyetujui wajahnya didaftarkan untuk presensi.
+    </label>
+    <button class="utama" type="button" id="simpan" disabled>Simpan sampel</button>
+  </form>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.js"></script>
+<script>
+(function () {
+  var MODEL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model/';
+  var video = document.getElementById('kamera');
+  var status = document.getElementById('status');
+  var tombolAmbil = document.getElementById('ambil');
+  var tombolSimpan = document.getElementById('simpan');
+  var hitung = document.getElementById('hitung');
+  var sampel = [];
+
+  function perbarui() {
+    hitung.textContent = sampel.length + ' sampel';
+    tombolSimpan.disabled = sampel.length < 3;
+  }
+
+  (async function () {
+    if (typeof faceapi === 'undefined') {
+      status.textContent = 'Library wajah gagal dimuat. Periksa koneksi internet lalu muat ulang.';
+      return;
+    }
+    try {
+      var aliran = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'user'}, audio: false});
+      video.srcObject = aliran;
+      await video.play();
+    } catch (e) {
+      status.textContent = 'Kamera tidak bisa diakses. Izinkan kamera dan buka lewat http://127.0.0.1:8000.';
+      return;
+    }
+    status.textContent = 'Memuat model wajah...';
+    try {
+      await Promise.all([
+        faceapi.nets.tinyFaceDetector.loadFromUri(MODEL),
+        faceapi.nets.faceLandmark68Net.loadFromUri(MODEL),
+        faceapi.nets.faceRecognitionNet.loadFromUri(MODEL)]);
+    } catch (e) {
+      status.textContent = 'Model wajah gagal dimuat. Periksa koneksi internet.';
+      return;
+    }
+    status.textContent = 'Siap. Tekan Ambil sampel.';
+    tombolAmbil.disabled = false;
+  })();
+
+  tombolAmbil.addEventListener('click', async function () {
+    if (sampel.length >= 10) { status.textContent = 'Maksimal 10 sampel.'; return; }
+    tombolAmbil.disabled = true;
+    status.textContent = 'Membaca wajah...';
+    try {
+      var semua = await faceapi.detectAllFaces(video, new faceapi.TinyFaceDetectorOptions({inputSize: 320, scoreThreshold: 0.5}));
+      if (semua.length !== 1) {
+        status.textContent = semua.length ? 'Harus satu wajah saja di kamera.' : 'Wajah tidak terdeteksi.';
+      } else {
+        var r = await faceapi.detectSingleFace(video, new faceapi.TinyFaceDetectorOptions({inputSize: 320, scoreThreshold: 0.5}))
+                  .withFaceLandmarks().withFaceDescriptor();
+        if (r) {
+          sampel.push(Array.from(r.descriptor));
+          status.textContent = 'Sampel ' + sampel.length + ' tersimpan sementara.';
+          perbarui();
+        } else {
+          status.textContent = 'Wajah tidak terbaca, coba lagi.';
+        }
+      }
+    } catch (e) {
+      status.textContent = 'Terjadi kesalahan: ' + e.message;
+    }
+    tombolAmbil.disabled = false;
+  });
+
+  tombolSimpan.addEventListener('click', function () {
+    var f = document.getElementById('form');
+    if (!f.reportValidity()) return;
+    document.getElementById('descriptors').value = JSON.stringify(sampel);
+    f.submit();
+  });
+})();
+</script>
+{% endblock %}

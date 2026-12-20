@@ -1,0 +1,22 @@
+{% extends 'kepegawaian/base.html' %}
+{% block judul %}Kiosk Presensi - Pratama Laundry{% endblock %}
+{% block isi %}
+<style>
+  .pilih { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 18px; }
+  .pilih a { display: block; text-align: center; padding: 48px 10px; font-size: 24px; font-weight: 700;
+             border-radius: 16px; text-decoration: none; background: var(--kartu); color: var(--teks);
+             border: 2px solid var(--garis); }
+  .pilih a.utama { background: var(--aksen); color: var(--aksen-teks); border-color: var(--aksen); }
+</style>
+<div class="baris">
+  <h1>Presensi Karyawan</h1>
+  <form method="post" action="{% url 'logout' %}">{% csrf_token %}
+    <button type="submit">Keluar kiosk</button>
+  </form>
+</div>
+<p class="kecil">Pilih jenis presensi, lalu hadapkan wajah ke kamera.</p>
+<div class="pilih">
+  <a class="utama" href="{% url 'kiosk_kamera' 'masuk' %}">Absen Masuk</a>
+  <a href="{% url 'kiosk_kamera' 'pulang' %}">Absen Pulang</a>
+</div>
+{% endblock %}

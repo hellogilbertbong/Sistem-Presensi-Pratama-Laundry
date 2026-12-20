@@ -47,7 +47,7 @@
 
 <h2>Kehadiran Hari Ini</h2>
 <table>
-  <tr><th>Karyawan</th><th>Shift</th><th>Masuk</th><th>Pulang</th><th>Status</th></tr>
+  <tr><th>Karyawan</th><th>Shift</th><th>Masuk</th><th>Pulang</th><th>Status</th><th>Foto</th></tr>
   {% for b in baris %}
     <tr>
       <td>{{ b.karyawan.nama }}</td>
@@ -63,9 +63,13 @@
           <span style="color:var(--redup)">Tidak ada jadwal</span>
         {% endif %}
       </td>
+      <td>
+        {% if b.presensi.foto_masuk %}<a href="{% url 'foto_presensi' b.presensi.pk 'masuk' %}" target="_blank">Masuk</a>{% endif %}
+        {% if b.presensi.foto_pulang %}<a href="{% url 'foto_presensi' b.presensi.pk 'pulang' %}" target="_blank">Pulang</a>{% endif %}
+      </td>
     </tr>
   {% empty %}
-    <tr><td colspan="5">Belum ada karyawan aktif.</td></tr>
+    <tr><td colspan="6">Belum ada karyawan aktif.</td></tr>
   {% endfor %}
 </table>
 {% endblock %}

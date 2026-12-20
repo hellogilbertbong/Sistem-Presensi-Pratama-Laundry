@@ -115,11 +115,11 @@
   {% endif %}
 
   <main>
-    {% if messages %}
+    {% block pesan %}
       {% for pesan in messages %}
         <div class="pesan {{ pesan.tags }}">{{ pesan }}</div>
       {% endfor %}
-    {% endif %}
+    {% endblock %}
     {% block isi %}{% endblock %}
   </main>
 </body>

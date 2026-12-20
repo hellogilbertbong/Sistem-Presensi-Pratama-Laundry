@@ -1,0 +1,154 @@
+{% extends 'kepegawaian/base.html' %}
+{% block judul %}Kiosk {{ jenis|title }} - Pratama Laundry{% endblock %}
+{% block isi %}
+<style>
+  .kotak-kamera { max-width: 420px; margin: 0 auto; }
+  #kamera { width: 100%; border-radius: 14px; background: #000; transform: scaleX(-1); display: block;
+            border: 5px solid var(--garis); transition: border-color .2s; }
+  .kotak-kamera.tahan #kamera { border-color: #f59e0b; }
+  .kotak-kamera.ok #kamera { border-color: var(--ok); }
+  .bar { height: 8px; background: var(--garis); border-radius: 99px; overflow: hidden; margin: 12px auto 0; max-width: 420px; }
+  .bar > div { height: 100%; width: 0; background: var(--ok); transition: width .15s linear; }
+  .status { text-align: center; margin: 10px 0 0; font-weight: 600; font-size: 17px; }
+  #hasil { max-width: 420px; margin: 14px auto 0; padding: 14px; border-radius: 14px; text-align: center; display: none; }
+  #hasil.ok { display: block; background: var(--ok-bg); color: var(--ok); }
+  #hasil.gagal { display: block; background: var(--err-bg); color: var(--err); }
+  #hasil h2 { margin: 6px 0 2px; }
+  .centang { width: 64px; height: 64px; }
+  .centang-lingkar { stroke: var(--ok); stroke-width: 3; stroke-dasharray: 151; stroke-dashoffset: 151;
+                     animation: gambar .6s ease-out forwards; }
+  .centang-tanda { stroke: var(--ok); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round;
+                   stroke-dasharray: 40; stroke-dashoffset: 40; animation: gambar .4s ease-out .5s forwards; }
+  @keyframes gambar { to { stroke-dashoffset: 0; } }
+  @media (prefers-reduced-motion: reduce) {
+    .centang-lingkar, .centang-tanda { animation: none; stroke-dashoffset: 0; }
+  }
+</style>
+
+<div class="baris">
+  <h1>Absen {{ jenis|title }}</h1>
+  <a href="{% url 'kiosk' %}">&laquo; Ganti mode</a>
+</div>
+
+{% if jumlah_terdaftar == 0 %}
+  <div class="kartu peringatan">Belum ada wajah karyawan yang terdaftar. Minta Manajer mendaftarkan wajah lewat menu Karyawan.</div>
+{% else %}
+  <div class="kotak-kamera" id="kotak"><video id="kamera" autoplay playsinline muted></video></div>
+  <div class="bar"><div id="isiBar"></div></div>
+  <p class="status" id="status">Menyalakan kamera...</p>
+  <div id="hasil"></div>
+  <canvas id="kanvas" hidden></canvas>
+  <form id="form">{% csrf_token %}</form>
+
+  <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.js"></script>
+  <script>
+  (function () {
+    var URL_PROSES = "{% url 'kiosk_proses' jenis %}";
+    var MODEL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model/';
+    var video = document.getElementById('kamera');
+    var kotak = document.getElementById('kotak');
+    var status = document.getElementById('status');
+    var isiBar = document.getElementById('isiBar');
+    var hasil = document.getElementById('hasil');
+    var BUTUH = 4, JEDA = 250;
+    var sibuk = false, stabil = 0;
+
+    function tampil(ok, judul, pesan) {
+      hasil.className = ok ? 'ok' : 'gagal';
+      hasil.innerHTML = (ok ?
+        '<svg class="centang" viewBox="0 0 52 52"><circle class="centang-lingkar" cx="26" cy="26" r="24" fill="none"/>' +
+        '<path class="centang-tanda" fill="none" d="M14 27l8 8 16-17"/></svg>' : '') +
+        '<h2></h2><p style="margin:0"></p>';
+      hasil.querySelector('h2').textContent = judul;
+      hasil.querySelector('p').textContent = pesan;
+      kotak.className = 'kotak-kamera' + (ok ? ' ok' : '');
+      return new Promise(function (selesai) {
+        setTimeout(function () { hasil.className = ''; hasil.innerHTML = ''; kotak.className = 'kotak-kamera'; selesai(); },
+                   ok ? 4500 : 2800);
+      });
+    }
+
+    async function proses() {
+      status.textContent = 'Mengenali wajah...';
+      var opsi = new faceapi.TinyFaceDetectorOptions({inputSize: 320, scoreThreshold: 0.5});
+      var r = await faceapi.detectSingleFace(video, opsi).withFaceLandmarks().withFaceDescriptor();
+      if (!r) { return tampil(false, 'Wajah tidak terbaca', 'Coba lagi dari jarak lebih dekat.'); }
+      var k = document.getElementById('kanvas');
+      k.width = 480;
+      k.height = Math.round(480 * video.videoHeight / video.videoWidth) || 360;
+      k.getContext('2d').drawImage(video, 0, 0, k.width, k.height);
+      var fd = new FormData(document.getElementById('form'));
+      fd.append('descriptor', JSON.stringify(Array.from(r.descriptor)));
+      fd.append('foto_data', k.toDataURL('image/jpeg', 0.7));
+      var data;
+      try {
+        var res = await fetch(URL_PROSES, {method: 'POST', body: fd, credentials: 'same-origin'});
+        data = await res.json();
+      } catch (e) {
+        data = {ok: false, pesan: 'Gagal menghubungi server atau sesi kiosk berakhir. Muat ulang halaman.'};
+      }
+      if (data.ok) return tampil(true, 'Terima kasih, ' + data.nama + '!', data.pesan);
+      return tampil(false, 'Presensi tidak dicatat', data.pesan);
+    }
+
+    async function putar() {
+      if (!sibuk) {
+        try {
+          var opsi = new faceapi.TinyFaceDetectorOptions({inputSize: 320, scoreThreshold: 0.5});
+          var wajah = await faceapi.detectAllFaces(video, opsi);
+          var cukup = wajah.length === 1 && wajah[0].box.width >= 0.18 * video.videoWidth;
+          if (cukup) {
+            stabil += 1;
+            kotak.className = 'kotak-kamera tahan';
+            status.textContent = 'Tahan posisi...';
+          } else {
+            stabil = 0;
+            kotak.className = 'kotak-kamera';
+            status.textContent = wajah.length > 1 ? 'Satu orang saja di depan kamera.'
+                               : wajah.length === 1 ? 'Dekatkan wajah ke kamera.'
+                               : 'Hadapkan wajah ke kamera...';
+          }
+          isiBar.style.width = Math.min(100, stabil / BUTUH * 100) + '%';
+          if (stabil >= BUTUH) {
+            sibuk = true; stabil = 0; isiBar.style.width = '0';
+            await proses();
+            sibuk = false;
+          }
+        } catch (e) {
+          status.textContent = 'Terjadi kesalahan: ' + e.message;
+          sibuk = false;
+        }
+      }
+      setTimeout(putar, JEDA);
+    }
+
+    (async function () {
+      if (typeof faceapi === 'undefined') {
+        status.textContent = 'Library wajah gagal dimuat. Periksa koneksi internet lalu muat ulang.';
+        return;
+      }
+      try {
+        var aliran = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'user'}, audio: false});
+        video.srcObject = aliran;
+        await video.play();
+      } catch (e) {
+        status.textContent = 'Kamera tidak bisa diakses. Izinkan kamera dan buka lewat http://127.0.0.1:8000.';
+        return;
+      }
+      status.textContent = 'Memuat model wajah...';
+      try {
+        await Promise.all([
+          faceapi.nets.tinyFaceDetector.loadFromUri(MODEL),
+          faceapi.nets.faceLandmark68Net.loadFromUri(MODEL),
+          faceapi.nets.faceRecognitionNet.loadFromUri(MODEL)]);
+      } catch (e) {
+        status.textContent = 'Model wajah gagal dimuat. Periksa koneksi internet.';
+        return;
+      }
+      status.textContent = 'Hadapkan wajah ke kamera...';
+      putar();
+    })();
+  })();
+  </script>
+{% endif %}
+{% endblock %}

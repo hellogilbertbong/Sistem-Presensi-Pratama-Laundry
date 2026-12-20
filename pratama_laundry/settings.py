@@ -132,3 +132,4 @@ MAILERS = {
 AUTH_USER_MODEL = 'kepegawaian.Pengguna'
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'presensi'
+MEDIA_ROOT = BASE_DIR / 'media'

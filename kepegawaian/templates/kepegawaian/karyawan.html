@@ -22,6 +22,7 @@
       <td>
         <div class="baris" style="justify-content:flex-start; gap:6px">
           <a href="{% url 'karyawan_ubah' k.pk %}">Ubah</a>
+          <a href="{% url 'wajah' k.pk %}">Wajah</a>
           {% if k.status_aktif %}
             <form method="post" action="{% url 'karyawan_nonaktif' k.pk %}"
                   onsubmit="return confirm('Nonaktifkan {{ k.nama|escapejs }}? Akunnya tidak bisa login lagi.')">
